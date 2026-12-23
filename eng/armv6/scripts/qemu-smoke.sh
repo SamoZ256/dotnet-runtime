@@ -50,17 +50,15 @@ positives=(ok vfp v6)
 for name in "${positives[@]}"; do
   clang "${armv6[@]}" "${link[@]}" "$KIT/smoke/$name.S" -o "$out/$name"
 done
-bad="$(armv6_attribute_violations "${positives[@]/#/$out/}")"
-[[ -z "$bad" ]] || die "ARMv6 fixtures were built for a newer architecture:"$'\n'"$bad"
+"$KIT/scripts/armv6-isa-check.py" "${positives[@]/#/$out/}" || die "ARMv6 fixtures contain instructions ARM1176 does not implement"
 
 negative_names=(forbidden)
 clang "${armv7[@]}" "${link[@]}" "$KIT/smoke/forbidden.S" -o "$out/forbidden"
 # QEMU's arm1176 model executes IT and CBZ, and decodes 32-bit Thumb-2 encodings as
-# BL/BLX halves, so Thumb-2 code branches somewhere instead of trapping. It has to be
-# caught from the build attributes.
+# BL/BLX halves, so Thumb-2 code branches somewhere instead of trapping. Only the
+# static check can reject it.
 clang "${armv7[@]}" "${link[@]}" "$KIT/smoke/thumb2.S" -o "$out/thumb2"
 run 0 cortex-a7 "$out/thumb2"
-[[ -n "$(armv6_attribute_violations "$out/thumb2")" ]] || die "Thumb-2 fixture was not flagged by its build attributes"
 for i in "${!negatives[@]}"; do
   insn="${negatives[$i]}"
   name="$(printf 'neg-%02d-%s' "$i" "${insn%% *}")"
@@ -73,6 +71,10 @@ for name in "${positives[@]}" "${negative_names[@]}"; do
   arm-linux-gnueabihf-objdump -d "$out/$name" > "$out/$name.disasm"
 done
 grep -qi '\bmovw\b' "$out/forbidden.disasm" || die "Negative fixture must contain MOVW"
+
+for name in "${negative_names[@]}" thumb2; do
+  "$KIT/scripts/armv6-isa-check.py" "$out/$name" > /dev/null && die "armv6-isa-check.py did not flag $name"
+done
 
 for name in "${positives[@]}"; do
   run 0 arm1176 "$out/$name"
@@ -91,5 +93,5 @@ if [[ "$rc" -eq 126 ]]; then
 else
   direct="WARNING: ARM32 executables run without qemu-arm here (exit status $rc)"
 fi
-printf 'PASS ARM1176: %d ARMv6 fixtures run, %d ARMv7-only fixtures raise SIGILL, Thumb-2 flagged by attributes\n%s\n' \
+printf 'PASS ARM1176: %d ARMv6 fixtures run, %d ARMv7-only fixtures raise SIGILL, all flagged statically\n%s\n' \
   "${#positives[@]}" "${#negative_names[@]}" "$direct" | tee "$out/result.txt"

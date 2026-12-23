@@ -37,10 +37,10 @@ qemu_profile() {
   [[ -d "$QEMU_LD_PREFIX" ]] || die "Missing sysroot: $QEMU_LD_PREFIX"
 }
 
-# Prints the build attributes of ARM ELF files (including archive members) that
-# require more than ARMv6KZ with VFPv2. Attributes alone do not prove the absence
-# of newer instructions, but every startup object and runtime library linked into
-# an ARMv6 executable must at least be tagged correctly.
+# Prints the build attributes of ARM objects and archive members that require more
+# than ARMv6KZ with VFPv2. Only meaningful for compiler output that has not been
+# linked by lld, which keeps the attributes of its first input; use
+# armv6-isa-check.py for linked files.
 armv6_attribute_violations() {
   local f
   for f in "$@"; do

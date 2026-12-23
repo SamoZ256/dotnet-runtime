@@ -50,6 +50,11 @@ by a test keep the same CPU model. `qemu-smoke.sh` reports whether the host can 
 executables without `qemu-arm` (a binfmt handler or native AArch32); on such hosts only
 explicit `qemu-arm` runs are meaningful.
 
+QEMU's `arm1176` model does not trap Thumb-2 code, and lld keeps the build attributes of
+its first input only, so neither proves that a linked file is ARMv6 code.
+`scripts/armv6-isa-check.py` disassembles unstripped files and lists every instruction
+ARM1176 does not implement.
+
 ## Baseline (M0)
 
 `m0/m0.sh STEP...` runs the baseline steps (`m0/m0.sh --list`) and records each outcome

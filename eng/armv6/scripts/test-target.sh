@@ -11,7 +11,6 @@ grep -Eq 'Class:.*ELF32' <<<"$info" || die "Not ELF32"
 grep -Eq 'Machine:.*ARM' <<<"$info" || die "Not ARM"
 grep -Eq 'Flags:.*hard-float ABI' <<<"$info" || die "Not a hard-float EABI executable"
 if [[ "$profile" == armv6 ]]; then
-  bad="$(armv6_attribute_violations "$binary")"
-  [[ -z "$bad" ]] || die "Not an ARMv6 executable:"$'\n'"$bad"
+  "$KIT/scripts/armv6-isa-check.py" "$binary" || die "Not an ARMv6 executable"
 fi
 ARM_PROFILE="$profile" log_run "target-$profile-$(host_rid)" "$KIT/scripts/qemu-run.sh" "$@"

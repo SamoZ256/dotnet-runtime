@@ -19,11 +19,10 @@ exit 2
 MOCK
 cat > "$tmp/bin/arm-linux-gnueabihf-objdump" <<'MOCK'
 #!/usr/bin/env bash
-echo 'movw r0, #4660'
-MOCK
-cat > "$tmp/bin/arm-linux-gnueabihf-readelf" <<'MOCK'
-#!/usr/bin/env bash
-[[ "${*: -1}" != */thumb2 ]] || echo '  Tag_THUMB_ISA_use: Thumb-2'
+case "${*: -1}" in
+  */ok|*/vfp|*/v6) printf '    1000:\te3a00000 \tmov\tr0, #0\n';;
+  *) printf '    1000:\te3001234 \tmovw\tr0, #4660\n';;
+esac
 MOCK
 cat > "$tmp/bin/qemu-arm" <<'MOCK'
 #!/usr/bin/env bash
