@@ -13,7 +13,10 @@ flags=(--sysroot="$ROOTFS_DIR" -mcpu=arm1176jzf-s -marm -mfpu=vfp -mfloat-abi=ha
 "$ARMV6_CC" "${flags[@]}" "$KIT/smoke/hello.c" -L"$out" -Wl,-rpath,'$ORIGIN' -labi -o "$out/hello"
 arm-linux-gnueabihf-readelf -h -A -l -d "$out/hello" > "$out/hello.elf.txt"
 arm-linux-gnueabihf-readelf -A "$out/libabi.so" > "$out/libabi.attributes.txt"
-grep -q 'Tag_ABI_VFP_args: VFP registers' "$out/libabi.attributes.txt" || die "Missing hard-float ABI attribute"
+# Linked outputs record the float ABI in the ELF header; lld does not keep Tag_ABI_VFP_args.
+for f in "$out/hello" "$out/libabi.so"; do
+  arm-linux-gnueabihf-readelf -h "$f" | grep -q 'hard-float ABI' || die "$f does not use the hard-float ABI"
+done
 bad="$(armv6_attribute_violations "$out/hello" "$out/libabi.so")"
 [[ -z "$bad" ]] || die "Toolchain produced code for a newer architecture than ARMv6:"$'\n'"$bad"
 arm-linux-gnueabihf-objdump -d "$out/libabi.so" > "$out/libabi.disasm"

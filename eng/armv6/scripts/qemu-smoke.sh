@@ -53,9 +53,14 @@ done
 bad="$(armv6_attribute_violations "${positives[@]/#/$out/}")"
 [[ -z "$bad" ]] || die "ARMv6 fixtures were built for a newer architecture:"$'\n'"$bad"
 
-negative_names=(forbidden thumb2)
+negative_names=(forbidden)
 clang "${armv7[@]}" "${link[@]}" "$KIT/smoke/forbidden.S" -o "$out/forbidden"
+# QEMU's arm1176 model executes IT and CBZ, and decodes 32-bit Thumb-2 encodings as
+# BL/BLX halves, so Thumb-2 code branches somewhere instead of trapping. It has to be
+# caught from the build attributes.
 clang "${armv7[@]}" "${link[@]}" "$KIT/smoke/thumb2.S" -o "$out/thumb2"
+run 0 cortex-a7 "$out/thumb2"
+[[ -n "$(armv6_attribute_violations "$out/thumb2")" ]] || die "Thumb-2 fixture was not flagged by its build attributes"
 for i in "${!negatives[@]}"; do
   insn="${negatives[$i]}"
   name="$(printf 'neg-%02d-%s' "$i" "${insn%% *}")"
@@ -86,5 +91,5 @@ if [[ "$rc" -eq 126 ]]; then
 else
   direct="WARNING: ARM32 executables run without qemu-arm here (exit status $rc)"
 fi
-printf 'PASS ARM1176: %d ARMv6 fixtures run, %d ARMv7-only fixtures raise SIGILL\n%s\n' \
+printf 'PASS ARM1176: %d ARMv6 fixtures run, %d ARMv7-only fixtures raise SIGILL, Thumb-2 flagged by attributes\n%s\n' \
   "${#positives[@]}" "${#negative_names[@]}" "$direct" | tee "$out/result.txt"

@@ -21,6 +21,10 @@ cat > "$tmp/bin/arm-linux-gnueabihf-objdump" <<'MOCK'
 #!/usr/bin/env bash
 echo 'movw r0, #4660'
 MOCK
+cat > "$tmp/bin/arm-linux-gnueabihf-readelf" <<'MOCK'
+#!/usr/bin/env bash
+[[ "${*: -1}" != */thumb2 ]] || echo '  Tag_THUMB_ISA_use: Thumb-2'
+MOCK
 cat > "$tmp/bin/qemu-arm" <<'MOCK'
 #!/usr/bin/env bash
 [[ "$1" != --version ]] || { echo 'qemu-arm version 0.0 (mock)'; exit 0; }
@@ -28,7 +32,7 @@ cat > "$tmp/bin/qemu-arm" <<'MOCK'
 # Like the real qemu-arm, list the models and fail.
 [[ "$2" != help ]] || { printf '  arm1176\n  cortex-a7\n'; exit 1; }
 case "$2:${3##*/}" in
-  arm1176:forbidden|arm1176:thumb2|arm1176:neg-*)
+  arm1176:forbidden|arm1176:neg-*)
     status="${MOCK_NEGATIVE_STATUS:-132}"
     [[ "$status" -ne 132 ]] || echo 'qemu: uncaught target signal 4 (Illegal instruction) - core dumped' >&2
     exit "$status";;
