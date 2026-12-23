@@ -6,18 +6,66 @@ REPO="${RUNTIME_REPO:-$WORK/runtime}"
 LOGS="$WORK/logs"
 mkdir -p "$LOGS" "$WORK/sysroots"
 die() { echo "ERROR: $*" >&2; exit 2; }
-require_repo() { [[ -x "$REPO/build.sh" && -d "$REPO/.git" ]] || die "Run init-repo.sh first (expected $REPO)"; }
+require_repo() { [[ -x "$REPO/build.sh" && -d "$REPO/.git" ]] || die "Runtime repository not found at $REPO"; }
 host_rid() {
   case "$(uname -m)" in x86_64) echo linux-x64;; aarch64) echo linux-arm64;; *) die "Unsupported Linux host";; esac
 }
+host_arch() { local rid; rid="$(host_rid)"; echo "${rid#linux-}"; }
 log_run() {
   local name="$1"; shift
   local target="$LOGS/$name-$(date -u +%Y%m%dT%H%M%SZ)-$$.log"
   printf 'Log: %s\n' "$target" >&2
-  "$@" 2>&1 | tee "$target"
+  {
+    printf 'Command:'; printf ' %q' "$@"; printf '\n'
+    printf 'Directory: %s\n' "$PWD"
+    [[ ! -d "$REPO/.git" ]] || printf 'Commit: %s\n' "$(git -C "$REPO" rev-parse HEAD)"
+    printf 'ROOTFS_DIR: %s\n\n' "${ROOTFS_DIR:-}"
+  } > "$target"
+  "$@" 2>&1 | tee -a "$target"
 }
+
+# Selects the emulated CPU and sysroot for ARM32 executables. The settings are exported
+# rather than passed as qemu-arm options so that child processes started through
+# execve inherit them.
+qemu_profile() {
+  case "$1" in
+    armv6) export QEMU_CPU=arm1176;;
+    armv7) export QEMU_CPU=cortex-a7;;
+    *) die "Unknown QEMU profile: $1";;
+  esac
+  export QEMU_LD_PREFIX="${ROOTFS_DIR:-$WORK/sysroots/$1}"
+  [[ -d "$QEMU_LD_PREFIX" ]] || die "Missing sysroot: $QEMU_LD_PREFIX"
+}
+
+# Prints the build attributes of ARM ELF files (including archive members) that
+# require more than ARMv6KZ with VFPv2. Attributes alone do not prove the absence
+# of newer instructions, but every startup object and runtime library linked into
+# an ARMv6 executable must at least be tagged correctly.
+armv6_attribute_violations() {
+  local f
+  for f in "$@"; do
+    arm-linux-gnueabihf-readelf -A "$f" 2>/dev/null \
+      | grep -E 'Tag_CPU_arch: (v6T2|v7|v8)|Tag_THUMB_ISA_use: Thumb-2|Tag_FP_arch: (VFPv3|VFPv4|FPv5|FP for ARMv8)|Tag_Advanced_SIMD_arch: (NEON|ARMv8)' \
+      | sed "s|^|$f: |" || true
+  done
+}
+
 check_rootfs() {
-  [[ -d "$1/usr/include" ]] || die "Missing development headers: $1/usr/include"
-  [[ -f "$1/lib/ld-linux-armhf.so.3" ]] || die "Missing ARM hard-float loader: $1/lib/ld-linux-armhf.so.3"
-  arm-linux-gnueabihf-readelf -h "$1/lib/ld-linux-armhf.so.3" | grep -Eq 'Machine:.*ARM' || die "Wrong loader architecture"
+  local root="$1" kind="$2" multiarch gccdir bad f
+  multiarch="$root/usr/lib/arm-linux-gnueabihf"
+  [[ -d "$root/usr/include" ]] || die "Missing development headers: $root/usr/include"
+  [[ -e "$root/lib/ld-linux-armhf.so.3" ]] || die "Missing ARM hard-float loader: $root/lib/ld-linux-armhf.so.3"
+  arm-linux-gnueabihf-readelf -h "$root/lib/ld-linux-armhf.so.3" | grep -Eq 'Machine:.*ARM' || die "Wrong loader architecture"
+  for f in libc.so.6 Scrt1.o crti.o crtn.o libc_nonshared.a; do
+    [[ -e "$multiarch/$f" ]] || die "Missing $multiarch/$f"
+  done
+  gccdir="$(find "$root/usr/lib/gcc/arm-linux-gnueabihf" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sort -V | tail -1)"
+  [[ -n "$gccdir" && -f "$gccdir/crtbeginS.o" && -f "$gccdir/libgcc.a" ]] || die "Missing libgcc under $root/usr/lib/gcc/arm-linux-gnueabihf"
+  # .NET builds ARM32 code with _TIME_BITS=64, which needs glibc 2.34 or newer.
+  grep -aq 'GLIBC_2\.34' "$multiarch/libc.so.6" || die "glibc in $root is older than 2.34"
+  if [[ "$kind" == armv6 ]]; then
+    bad="$(armv6_attribute_violations "$multiarch"/{libc.so.6,Scrt1.o,crt1.o,crti.o,crtn.o,libc_nonshared.a} \
+      "$gccdir"/{crtbeginS.o,crtendS.o,libgcc.a,libgcc_eh.a})"
+    [[ -z "$bad" ]] || die "$root contains objects built for a newer architecture than ARMv6:"$'\n'"$bad"
+  fi
 }
