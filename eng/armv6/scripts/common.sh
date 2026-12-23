@@ -6,7 +6,7 @@ REPO="${RUNTIME_REPO:-$WORK/runtime}"
 LOGS="$WORK/logs"
 mkdir -p "$LOGS" "$WORK/sysroots"
 die() { echo "ERROR: $*" >&2; exit 2; }
-require_repo() { [[ -x "$REPO/build.sh" && -d "$REPO/.git" ]] || die "Runtime repository not found at $REPO"; }
+require_repo() { [[ -x "$REPO/build.sh" ]] && git -C "$REPO" rev-parse --git-dir > /dev/null 2>&1 || die "Runtime repository not found at $REPO"; }
 host_rid() {
   case "$(uname -m)" in x86_64) echo linux-x64;; aarch64) echo linux-arm64;; *) die "Unsupported Linux host";; esac
 }
