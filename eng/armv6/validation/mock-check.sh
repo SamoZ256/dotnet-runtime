@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Host-side orchestration tests only. No actual emulator, compiler or Docker.
+# Orchestration tests with a mocked compiler, emulator and Docker. Needs the Linux
+# tools of the dev image: ./dev.sh run /kit/validation/mock-check.sh
 set -euo pipefail
 KIT="$(cd "$(dirname "$0")/.." && pwd)"
 tmp="$(mktemp -d)"
@@ -26,7 +27,12 @@ cat > "$tmp/bin/qemu-arm" <<'MOCK'
 [[ "$1" == -cpu ]] || exit 99
 # Like the real qemu-arm, list the models and fail.
 [[ "$2" != help ]] || { printf '  arm1176\n  cortex-a7\n'; exit 1; }
-if [[ "$2" == arm1176 && "${3##*/}" == forbidden ]]; then exit "${MOCK_NEGATIVE_STATUS:-132}"; fi
+case "$2:${3##*/}" in
+  arm1176:forbidden|arm1176:thumb2|arm1176:neg-*)
+    status="${MOCK_NEGATIVE_STATUS:-132}"
+    [[ "$status" -ne 132 ]] || echo 'qemu: uncaught target signal 4 (Illegal instruction) - core dumped' >&2
+    exit "$status";;
+esac
 exit 0
 MOCK
 cat > "$tmp/bin/docker" <<'MOCK'
