@@ -17,6 +17,9 @@ def main():
     parser.add_argument("--newer", required=True, help="only consider files modified after this file")
     parser.add_argument("--expect", type=int, help="required number of reported tests")
     parser.add_argument("--expect-files", type=int, help="required number of result files")
+    parser.add_argument("--allow-empty", action="store_true",
+                        help="accept result files without tests; the libraries test runner sometimes "
+                             "writes only the assembly element although the tests ran")
     parser.add_argument("--known-failure", action="append", default=[], metavar="SUBSTRING",
                         help="a failure of a test whose name contains SUBSTRING does not fail the run")
     parser.add_argument("roots", nargs="+")
@@ -62,7 +65,7 @@ def main():
                "failures": failed, "errors": errors, "crashed": crashed, "empty": empty, "unreadable": unreadable}
     print(json.dumps(summary))
 
-    ok = bool(results) and not (failed or errors or crashed or empty or unreadable)
+    ok = bool(results) and not (failed or errors or crashed or unreadable or (empty and not args.allow_empty))
     if args.expect is not None and total != args.expect:
         print(f"Expected {args.expect} tests, found {total}", file=sys.stderr)
         ok = False

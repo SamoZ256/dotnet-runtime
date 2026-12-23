@@ -58,7 +58,7 @@ grep -Fxq linux/arm64 "$DOCKER_ARGS"
 BUILD_ARCH=amd64 "$KIT/dev.sh" image
 grep -Fxq linux/amd64 "$DOCKER_ARGS"
 # Guard against pretending ARMv6 build is implemented, even with repo present.
-mkdir -p "$ARMV6_WORK/runtime/.git"
+git init -q "$ARMV6_WORK/runtime"
 touch "$ARMV6_WORK/runtime/build.sh"
 chmod +x "$ARMV6_WORK/runtime/build.sh"
 if "$KIT/scripts/build-runtime.sh" armv6 > "$tmp/guard" 2>&1; then exit 1; fi

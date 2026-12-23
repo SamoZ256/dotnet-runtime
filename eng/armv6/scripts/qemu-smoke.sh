@@ -87,8 +87,8 @@ done
 # Without a binfmt handler (and without native AArch32) the kernel cannot execute an
 # ARM32 binary directly. If it can, only explicit qemu-arm runs prove anything.
 rc=0
-( unset QEMU_CPU QEMU_LD_PREFIX; exec "$out/forbidden" ) > "$out/direct-exec.log" 2>&1 || rc=$?
-if [[ "$rc" -eq 126 ]]; then
+( unset QEMU_CPU QEMU_LD_PREFIX; "$out/forbidden" ) > "$out/direct-exec.log" 2>&1 || rc=$?
+if [[ "$rc" -ne 0 ]] && grep -q 'Exec format error' "$out/direct-exec.log"; then
   direct="ARM32 executables cannot run without qemu-arm"
 else
   direct="WARNING: ARM32 executables run without qemu-arm here (exit status $rc)"
