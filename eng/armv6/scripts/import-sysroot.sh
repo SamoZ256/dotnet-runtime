@@ -4,7 +4,7 @@
 # first Linux partition holds the root filesystem (for example a Raspberry Pi OS image).
 set -euo pipefail
 source "$(dirname "$0")/common.sh"
-usage="Usage: import-sysroot.sh [--root PREFIX] armv6|armv7 ARCHIVE|IMAGE.img[.xz] SHA256
+usage="Usage: [SYSROOT_NAME=name] import-sysroot.sh [--root PREFIX] armv6|armv7 ARCHIVE|IMAGE.img[.xz] SHA256
   --root PREFIX  import only PREFIX from the archive (e.g. crossrootfs/arm) and treat it
                  as the root when rewriting absolute symlinks"
 prefix=
@@ -16,7 +16,7 @@ fi
 kind="$1"; source_file="$2"; expected="$3"
 [[ "$kind" == armv6 || "$kind" == armv7 ]] || die "Unknown sysroot kind: $kind"
 [[ "$expected" =~ ^[a-fA-F0-9]{64}$ ]] || die "Expected SHA256 required"
-dest="$WORK/sysroots/$kind"
+dest="$WORK/sysroots/${SYSROOT_NAME:-$kind}"
 [[ ! -e "$dest" ]] || die "$dest exists; move it away to import a new sysroot"
 actual="$(sha256sum "$source_file" | cut -d' ' -f1)"
 [[ "${expected,,}" == "$actual" ]] || die "Checksum mismatch: got $actual"
