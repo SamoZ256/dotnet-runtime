@@ -84,7 +84,8 @@ sigill_site() {
   qemu=$!
   for _ in $(seq 50); do [[ -S "$socket" ]] && break; sleep 0.1; done
   gdb-multiarch -batch -nx -ex "set sysroot $QEMU_LD_PREFIX" -ex "target remote $socket" \
-    -ex continue -ex 'x/i $pc' "$exe" 2>&1 | grep -E 'SIGILL|=>' || true
+    -ex continue -ex 'x/i $pc' -ex 'p/x $pc' -ex 'info sharedlibrary' "$exe" 2>&1 |
+    grep -E 'SIGILL|^=>|^\$1 = |^0x[0-9a-f]+ +0x[0-9a-f]+ ' || true
   kill "$qemu" 2> /dev/null || true
   wait "$qemu" 2> /dev/null || true
   rm -f "$socket"
@@ -95,10 +96,17 @@ sigill_function() {
   sed -nE 's/^=> 0x[0-9a-f]+ <([^+>]+)(\+[0-9]+)?>:.*/\1/p' "$1" | head -1
 }
 
+# True if the faulting address is outside every shared library, i.e. in the executable.
+# Symbols cannot be used for this: NativeAOT links with --discard-all.
 in_executable() {
-  local function
-  function="$(sigill_function "$1")"
-  [[ -n "$function" ]] && arm-linux-gnueabihf-nm "$2" | awk '{ print $NF }' | grep -Fxq "$function"
+  python3 -I - "$1" <<'PY'
+import re
+import sys
+text = open(sys.argv[1]).read()
+pc = re.search(r"^\$1 = (0x[0-9a-f]+)$", text, re.M)
+libraries = re.findall(r"^(0x[0-9a-f]+) +(0x[0-9a-f]+) ", text, re.M)
+sys.exit(0 if pc and not any(int(lo, 16) <= int(pc.group(1), 16) < int(hi, 16) for lo, hi in libraries) else 1)
+PY
 }
 
 max_glibc() {
@@ -213,7 +221,8 @@ step_net_negative() {
   expect_sigill "$out.armv6.log" env ARM_PROFILE=armv6 "$KIT/scripts/qemu-run.sh" "$out/hello"
   qemu_profile armv6
   sigill_site "$out/hello" | tee "$out.site"
-  in_executable "$out.site" "$out/hello" || die "SIGILL was not raised in the executable"
+  in_executable "$out.site" || die "SIGILL was not raised in the executable"
+  echo "Faulting function: $(sigill_function "$out.site")"
   echo "Startup objects: $(arm-linux-gnueabihf-readelf -A "$ROOTFS_DIR/usr/lib/arm-linux-gnueabihf/Scrt1.o" | grep -E 'Tag_CPU_arch:')"
 }
 
