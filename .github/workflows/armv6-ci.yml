@@ -1,0 +1,82 @@
+name: ARMv6 baseline
+
+on:
+  push:
+    branches: [armv6]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: armv6-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  m0:
+    if: github.repository != 'dotnet/runtime'
+    name: ${{ matrix.job }} (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+        job: [smoke, host-checked, host-release, arm-checked, arm-release]
+        include:
+          - runner: ubuntu-24.04
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+          - job: smoke
+            steps: mock-check doctor qemu-smoke sysroot-armv6 sysroot-armv6-trixie armv6-c glibc-floor manifest
+          - job: host-checked
+            steps: doctor build-host-checked tests-host-checked manifest
+          - job: host-release
+            steps: doctor build-host-release hello-host tests-host-release libs-host manifest
+          - job: arm-checked
+            steps: doctor sysroot-armv7 build-arm-checked tests-arm manifest
+          - job: arm-release
+            steps: doctor sysroot-armv7 sysroot-armv6 build-arm-release hello-arm net-negative libs-arm manifest
+    env:
+      BUILD_ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # A runtime build needs more space than the runner image leaves free. Build state
+      # goes to the temporary disk when the runner has one.
+      - name: Prepare disk
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+          work="$HOME/armv6"
+          if mountpoint -q /mnt; then work=/mnt/armv6; fi
+          sudo mkdir -p "$work"
+          sudo chown "$(id -u):$(id -g)" "$work"
+          echo "ARMV6_HOST_WORK=$work" >> "$GITHUB_ENV"
+          df -h / "$work"
+
+      - name: Host facts
+        run: |
+          echo "Image: $ImageOS $ImageVersion"
+          lscpu
+          free -g
+          if setarch linux32 true 2>/dev/null; then echo "AArch32 EL0: yes"; else echo "AArch32 EL0: no"; fi
+
+      - name: Build dev image
+        run: eng/armv6/dev.sh image && eng/armv6/dev.sh info
+
+      - name: Run M0 steps
+        run: eng/armv6/dev.sh run /kit/m0/m0.sh ${{ matrix.steps }}
+
+      - name: Collect logs
+        if: always()
+        run: |
+          eng/armv6/dev.sh info | sudo tee "$ARMV6_HOST_WORK/work/logs/image.txt" > /dev/null || true
+          sudo tar -C "$ARMV6_HOST_WORK/work" --ignore-failed-read -czf "$RUNNER_TEMP/m0-logs.tar.gz" logs smoke m0
+          sudo chown "$(id -u)" "$RUNNER_TEMP/m0-logs.tar.gz"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: m0-${{ matrix.job }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/m0-logs.tar.gz
