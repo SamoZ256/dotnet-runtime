@@ -9,6 +9,7 @@ export ARMV6_WORK="$tmp/work"
 export PATH="$tmp/bin:$PATH"
 cat > "$tmp/bin/clang" <<'MOCK'
 #!/usr/bin/env bash
+[[ "$1" != --version ]] || { echo 'clang version 0.0 (mock)'; exit 0; }
 while [[ $# -gt 0 ]]; do
   if [[ "$1" == -o ]]; then shift; touch "$1"; exit; fi
   shift
@@ -21,7 +22,10 @@ echo 'movw r0, #4660'
 MOCK
 cat > "$tmp/bin/qemu-arm" <<'MOCK'
 #!/usr/bin/env bash
+[[ "$1" != --version ]] || { echo 'qemu-arm version 0.0 (mock)'; exit 0; }
 [[ "$1" == -cpu ]] || exit 99
+# Like the real qemu-arm, list the models and fail.
+[[ "$2" != help ]] || { printf '  arm1176\n  cortex-a7\n'; exit 1; }
 if [[ "$2" == arm1176 && "${3##*/}" == forbidden ]]; then exit "${MOCK_NEGATIVE_STATUS:-132}"; fi
 exit 0
 MOCK
@@ -30,6 +34,8 @@ cat > "$tmp/bin/docker" <<'MOCK'
 printf '%s\n' "$@" > "$DOCKER_ARGS"
 MOCK
 chmod +x "$tmp/bin/"*
+"$KIT/scripts/doctor.sh" > /dev/null
+grep -Fxq 'ARM1176 CPU available' "$ARMV6_WORK/logs/doctor-"*.log
 "$KIT/scripts/qemu-smoke.sh"
 if MOCK_NEGATIVE_STATUS=0 "$KIT/scripts/qemu-smoke.sh" >/dev/null 2>&1; then
   echo 'ERROR: accepted erroneous ARMv7 positive result'; exit 1
@@ -48,4 +54,4 @@ touch "$ARMV6_WORK/runtime/build.sh"
 chmod +x "$ARMV6_WORK/runtime/build.sh"
 if "$KIT/scripts/build-runtime.sh" armv6 > "$tmp/guard" 2>&1; then exit 1; fi
 grep -Fq 'ARMv6 backend not implemented' "$tmp/guard"
-echo 'PASS mock QEMU statuses, host platform selection, unimplemented-port guard'
+echo 'PASS mock doctor, QEMU statuses, host platform selection, unimplemented-port guard'
