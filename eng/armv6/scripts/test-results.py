@@ -16,6 +16,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--newer", required=True, help="only consider files modified after this file")
     parser.add_argument("--expect", type=int, help="required number of reported tests")
+    parser.add_argument("--expect-files", type=int, help="required number of result files")
     parser.add_argument("roots", nargs="+")
     args = parser.parse_args()
 
@@ -53,6 +54,9 @@ def main():
     ok = results and not crashed and not unreadable and counts["Fail"] == 0
     if args.expect is not None and total != args.expect:
         print(f"Expected {args.expect} tests, found {total}", file=sys.stderr)
+        ok = False
+    if args.expect_files is not None and len(results) != args.expect_files:
+        print(f"Expected {args.expect_files} result files, found {len(results)}", file=sys.stderr)
         ok = False
     return 0 if ok else 1
 
