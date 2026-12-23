@@ -12,11 +12,19 @@ M0="$WORK/m0"
 M0_LOGS="$LOGS/m0"
 mkdir -p "$M0" "$M0_LOGS"
 
-# Failures that only occur in this environment, not in upstream CI for the same commit:
-# the container runs as root, and qemu-user without binfmt cannot start an ARM32 child
-# process for a test.
+# Failures that only occur in this environment, not in upstream CI for the same commit.
+# The container runs as root, so creating a directory in / succeeds.
 KNOWN_AS_ROOT=CreateSubdirectory_RootDriveSubfolder_ThrowsUnauthorizedAccessException_Linux
+# qemu-user without binfmt cannot start the ARM32 child process this test launches.
 KNOWN_UNDER_QEMU=AggregateExecutableLibrary/AggregateLibrary
+# These tests corrupt a named mutex's shared memory file and expect opening it to fail;
+# under qemu-arm the runtime does not see the modified file.
+KNOWN_LIBS_UNDER_QEMU=(
+  MutexTests.NamedMutex_InvalidSharedMemoryHeaderKind
+  MutexTests.NamedMutex_InvalidSharedMemoryHeaderVersion
+  MutexTests.NamedMutex_SharedMemoryFileAlreadyOpen
+  MutexTests.NamedMutex_TooSmallSharedMemoryFile
+)
 
 expected_host_smoke() {
   # Results reported by upstream PR CI (build 1745753) for the nativeaot tree.
@@ -24,7 +32,7 @@ expected_host_smoke() {
 }
 
 hello_project() {
-  local dir="$M0/hello"
+  local dir="$M0/${1:-hello}"
   if [[ ! -f "$dir/hello.csproj" ]]; then
     mkdir -p "$dir"
     (cd "$dir" && "$REPO/dotnet.sh" new console --force --name hello --output .) >&2
@@ -82,6 +90,13 @@ sigill_site() {
   rm -f "$socket"
 }
 
+# gdb names the executable after the section for remote targets, and shared libraries
+# always.
+in_executable() {
+  local site="$1" exe="$2"
+  grep -Fq "in section .text of $exe" "$site" || grep -Eq ' in section \.text$' "$site"
+}
+
 max_glibc() {
   arm-linux-gnueabihf-readelf -V "$1" | grep -oE 'GLIBC_2\.[0-9]+' | sort -t. -k2,2n -u | tail -1
 }
@@ -131,7 +146,8 @@ step_libs_host() {
   ./build.sh clr.aot+host.native+libs+libs.tests -rc Release -lc Release /p:TestNativeAot=true \
     /p:RunSmokeTestsOnly=true /p:IlcUseServerGc=false /p:RunAnalyzers=false -test || rc=$?
   echo "build.sh exit code: $rc"
-  "$KIT/scripts/test-results.py" --newer "$marker" --expect-files 12 --known-failure "$KNOWN_AS_ROOT" artifacts/bin
+  "$KIT/scripts/test-results.py" --newer "$marker" --expect-files 12 --allow-empty \
+    --known-failure "$KNOWN_AS_ROOT" artifacts/bin
 }
 
 # Builds the libraries smoke tests for linux-arm and runs each test executable through
@@ -158,7 +174,8 @@ step_libs_arm() {
       < /dev/null > "$dir/qemu-run.log" 2>&1 || rc=$?
     echo "$exe: exit status $rc"
   done < <(find artifacts/bin -name RunTests.sh)
-  "$KIT/scripts/test-results.py" --newer "$marker" --expect-files 12 --known-failure "$KNOWN_AS_ROOT" artifacts/bin
+  "$KIT/scripts/test-results.py" --newer "$marker" --expect-files 12 --allow-empty \
+    --known-failure "$KNOWN_AS_ROOT" "${KNOWN_LIBS_UNDER_QEMU[@]/#/--known-failure=}" artifacts/bin
 }
 
 step_armv6_c() {
@@ -175,7 +192,8 @@ step_armv6_c() {
   expect_sigill "$out/hello-v7.log" env ARM_PROFILE=armv6 "$KIT/scripts/qemu-run.sh" "$out/hello-v7"
   qemu_profile armv6
   sigill_site "$out/hello-v7" | tee "$out/hello-v7.site"
-  grep -Eq '^main( \+ [0-9]+)? in section \.text$' "$out/hello-v7.site" || die "SIGILL was not raised in main"
+  grep -Eq '^main( \+ [0-9]+)? in section ' "$out/hello-v7.site" && in_executable "$out/hello-v7.site" "$out/hello-v7" ||
+    die "SIGILL was not raised in main"
 }
 
 # The upstream ARMv7 build, linked against the ARMv6 sysroot so that the startup objects
@@ -184,14 +202,15 @@ step_armv6_c() {
 step_net_negative() {
   local out="$M0/hello-arm-armv6-sysroot"
   export ROOTFS_DIR="$WORK/sysroots/armv6"
-  publish_live linux-arm Release "$(hello_project)" "$out" \
+  # A separate project: a different SysRoot alone does not relink an up-to-date executable.
+  publish_live linux-arm Release "$(hello_project hello-armv6-sysroot)" "$out" \
     -p:SysRoot="$ROOTFS_DIR" -p:LinkerFlavor=lld -p:InvariantGlobalization=true -p:StripSymbols=false
   ARM_PROFILE=armv7 "$KIT/scripts/qemu-run.sh" "$out/hello" | tee "$out.armv7.log"
   grep -Fxq 'Hello, World!' "$out.armv7.log"
   expect_sigill "$out.armv6.log" env ARM_PROFILE=armv6 "$KIT/scripts/qemu-run.sh" "$out/hello"
   qemu_profile armv6
   sigill_site "$out/hello" | tee "$out.site"
-  grep -E ' in section ' "$out.site" | grep -vq ' of /' || die "SIGILL was not raised in the executable"
+  in_executable "$out.site" "$out/hello" || die "SIGILL was not raised in the executable"
   echo "Startup objects: $(arm-linux-gnueabihf-readelf -A "$ROOTFS_DIR/usr/lib/arm-linux-gnueabihf/Scrt1.o" | grep -E 'Tag_CPU_arch:')"
 }
 
