@@ -31,12 +31,11 @@ case "$target" in
     check_rootfs "$ROOTFS_DIR" "$profile"
     qemu_profile "$profile"
     env_file="$WORK/qemu-$profile-tests.env"
-    # run.sh only reads an absolute --test-env path; each test script sources it before
-    # starting the test, which also raises the per-group timeout for emulated runs.
+    # Sourced by each test script before the test executable is started; run.sh only
+    # accepts an absolute path.
     {
       printf 'export _DebuggerFullPath=%q\n' "$(command -v qemu-arm)"
       printf 'export QEMU_CPU=%q QEMU_LD_PREFIX=%q\n' "$QEMU_CPU" "$QEMU_LD_PREFIX"
-      printf 'export __TestTimeout=%q\n' "${TEST_TIMEOUT_MS:-3600000}"
       printf 'ulimit -c 0\n'
     } > "$env_file"
     build=(./src/tests/build.sh -cross arm "$config" -nativeaot "${build_scope[@]}"
