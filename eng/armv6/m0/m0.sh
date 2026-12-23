@@ -12,6 +12,12 @@ M0="$WORK/m0"
 M0_LOGS="$LOGS/m0"
 mkdir -p "$M0" "$M0_LOGS"
 
+# Failures that only occur in this environment, not in upstream CI for the same commit:
+# the container runs as root, and qemu-user without binfmt cannot start an ARM32 child
+# process for a test.
+KNOWN_AS_ROOT=CreateSubdirectory_RootDriveSubfolder_ThrowsUnauthorizedAccessException_Linux
+KNOWN_UNDER_QEMU=AggregateExecutableLibrary/AggregateLibrary
+
 expected_host_smoke() {
   # Results reported by upstream PR CI (build 1745753) for the nativeaot tree.
   case "$(host_arch)" in x64) echo 29;; arm64) echo 24;; esac
@@ -21,7 +27,7 @@ hello_project() {
   local dir="$M0/hello"
   if [[ ! -f "$dir/hello.csproj" ]]; then
     mkdir -p "$dir"
-    (cd "$dir" && "$REPO/dotnet.sh" new console --force --name hello --output .)
+    (cd "$dir" && "$REPO/dotnet.sh" new console --force --name hello --output .) >&2
     # The SDK restores the ILCompiler packs even when the live build is used instead.
     cat > "$dir/NuGet.config" <<'XML'
 <?xml version="1.0" encoding="utf-8"?>
@@ -60,6 +66,22 @@ expect_sigill() {
   [[ "$rc" -eq 132 ]] && grep -q 'uncaught target signal 4' "$log" || die "Expected SIGILL, got exit status $rc; see $log"
 }
 
+# Prints where an ARM32 executable stops with SIGILL under the current QEMU profile, so
+# that the signal can be attributed to code in the executable rather than to libc or
+# the startup objects.
+sigill_site() {
+  local exe="$1" socket qemu
+  socket="$(mktemp -u "$WORK/.gdb.XXXXXX")"
+  qemu-arm -g "$socket" "$exe" > /dev/null 2>&1 &
+  qemu=$!
+  for _ in $(seq 50); do [[ -S "$socket" ]] && break; sleep 0.1; done
+  gdb-multiarch -batch -nx -ex "set sysroot $QEMU_LD_PREFIX" -ex "target remote $socket" \
+    -ex continue -ex 'info symbol $pc' -ex 'x/i $pc' "$exe" 2>&1 | grep -E 'SIGILL|section|=>' || true
+  kill "$qemu" 2> /dev/null || true
+  wait "$qemu" 2> /dev/null || true
+  rm -f "$socket"
+}
+
 max_glibc() {
   arm-linux-gnueabihf-readelf -V "$1" | grep -oE 'GLIBC_2\.[0-9]+' | sort -t. -k2,2n -u | tail -1
 }
@@ -77,7 +99,10 @@ step_build_arm_release() { CONFIG=Release "$KIT/scripts/build-runtime.sh" armv7;
 step_tests_host_checked() { CONFIG=Checked "$KIT/scripts/upstream-tests.sh" host smoke --expect "$(expected_host_smoke)"; }
 step_tests_host_release() { CONFIG=Release "$KIT/scripts/upstream-tests.sh" host smoke --expect "$(expected_host_smoke)"; }
 # Matches the 'nativeaot' work item of the upstream linux-arm Pri1 run (Helix 74f9ac79).
-step_tests_arm() { CONFIG=Checked ARM_PROFILE=armv7 "$KIT/scripts/upstream-tests.sh" arm smoke-pri1 --expect 23; }
+step_tests_arm() {
+  CONFIG=Checked ARM_PROFILE=armv7 "$KIT/scripts/upstream-tests.sh" arm smoke-pri1 --expect 23 \
+    --known-failure "$KNOWN_UNDER_QEMU"
+}
 
 step_hello_host() {
   local rid out
@@ -106,7 +131,7 @@ step_libs_host() {
   ./build.sh clr.aot+host.native+libs+libs.tests -rc Release -lc Release /p:TestNativeAot=true \
     /p:RunSmokeTestsOnly=true /p:IlcUseServerGc=false /p:RunAnalyzers=false -test || rc=$?
   echo "build.sh exit code: $rc"
-  "$KIT/scripts/test-results.py" --newer "$marker" --expect-files 12 artifacts/bin
+  "$KIT/scripts/test-results.py" --newer "$marker" --expect-files 12 --known-failure "$KNOWN_AS_ROOT" artifacts/bin
 }
 
 # Builds the libraries smoke tests for linux-arm and runs each test executable through
@@ -117,8 +142,9 @@ step_libs_arm() {
   cd "$REPO"
   export ROOTFS_DIR="$WORK/sysroots/armv7"
   check_rootfs "$ROOTFS_DIR" armv7
+  # ArchiveTests generates RunTests.sh without running the tests, which -test would do natively.
   ./build.sh clr.aot+host.native+libs+libs.tests -a arm --cross -rc Release -lc Release /p:TestNativeAot=true \
-    /p:RunSmokeTestsOnly=true /p:IlcUseServerGc=false /p:RunAnalyzers=false
+    /p:RunSmokeTestsOnly=true /p:ArchiveTests=true /p:IlcUseServerGc=false /p:RunAnalyzers=false
   qemu_profile armv7
   ulimit -c 0
   while read -r script; do
@@ -128,10 +154,11 @@ step_libs_arm() {
     arm-linux-gnueabihf-readelf -h "$dir/$exe" 2>/dev/null | grep -Eq 'Machine:[[:space:]]+ARM$' || continue
     sed 's#&& \./#\&\& qemu-arm ./#' "$script" > "$dir/RunTests.qemu.sh"
     rc=0
-    (cd "$dir" && timeout "${TEST_TIMEOUT:-3h}" bash ./RunTests.qemu.sh --runtime-path /dev/null) > "$dir/qemu-run.log" 2>&1 || rc=$?
+    (cd "$dir" && timeout "${TEST_TIMEOUT:-3h}" bash ./RunTests.qemu.sh --runtime-path /dev/null) \
+      < /dev/null > "$dir/qemu-run.log" 2>&1 || rc=$?
     echo "$exe: exit status $rc"
   done < <(find artifacts/bin -name RunTests.sh)
-  "$KIT/scripts/test-results.py" --newer "$marker" --expect-files 12 artifacts/bin
+  "$KIT/scripts/test-results.py" --newer "$marker" --expect-files 12 --known-failure "$KNOWN_AS_ROOT" artifacts/bin
 }
 
 step_armv6_c() {
@@ -141,21 +168,31 @@ step_armv6_c() {
   chmod +x "$WORK/bin/armv6-cc"
   export ROOTFS_DIR="$WORK/sysroots/armv6"
   ARMV6_CC="$WORK/bin/armv6-cc" "$KIT/scripts/verify-toolchain.sh"
-  # The same program built for ARMv7 against the same sysroot must not run on ARM1176.
-  "$WORK/bin/armv6-cc" --sysroot="$ROOTFS_DIR" -march=armv7-a -mthumb -mfpu=vfpv3 -mfloat-abi=hard -O2 \
+  # The same program built for ARMv7 against the same sysroot must stop in main on ARM1176.
+  # ARM state keeps the ARMv7-only instructions undefined on ARMv6; Thumb-2 would not trap.
+  "$WORK/bin/armv6-cc" --sysroot="$ROOTFS_DIR" -march=armv7-a -marm -mfpu=vfpv3 -mfloat-abi=hard -O2 \
     "$KIT/smoke/hello.c" -L"$out" -Wl,-rpath,'$ORIGIN' -labi -o "$out/hello-v7"
   expect_sigill "$out/hello-v7.log" env ARM_PROFILE=armv6 "$KIT/scripts/qemu-run.sh" "$out/hello-v7"
+  qemu_profile armv6
+  sigill_site "$out/hello-v7" | tee "$out/hello-v7.site"
+  grep -Eq '^main( \+ [0-9]+)? in section \.text$' "$out/hello-v7.site" || die "SIGILL was not raised in main"
 }
 
-# The upstream ARMv7 build runs on the ARMv6 userspace when the CPU is ARMv7, and
-# stops with SIGILL on ARM1176. step_armv6_c showed that the userspace itself runs on
-# ARM1176, so the SIGILL comes from the .NET code.
+# The upstream ARMv7 build, linked against the ARMv6 sysroot so that the startup objects
+# are ARMv6, runs on that userspace with an ARMv7 CPU and stops with SIGILL inside the
+# executable on ARM1176.
 step_net_negative() {
-  local exe="$M0/hello-arm/hello"
+  local out="$M0/hello-arm-armv6-sysroot"
   export ROOTFS_DIR="$WORK/sysroots/armv6"
-  ARM_PROFILE=armv7 "$KIT/scripts/qemu-run.sh" "$exe" | tee "$M0/net-negative-armv7.log"
-  grep -Fxq 'Hello, World!' "$M0/net-negative-armv7.log"
-  expect_sigill "$M0/net-negative-armv6.log" env ARM_PROFILE=armv6 "$KIT/scripts/qemu-run.sh" "$exe"
+  publish_live linux-arm Release "$(hello_project)" "$out" \
+    -p:SysRoot="$ROOTFS_DIR" -p:LinkerFlavor=lld -p:InvariantGlobalization=true -p:StripSymbols=false
+  ARM_PROFILE=armv7 "$KIT/scripts/qemu-run.sh" "$out/hello" | tee "$out.armv7.log"
+  grep -Fxq 'Hello, World!' "$out.armv7.log"
+  expect_sigill "$out.armv6.log" env ARM_PROFILE=armv6 "$KIT/scripts/qemu-run.sh" "$out/hello"
+  qemu_profile armv6
+  sigill_site "$out/hello" | tee "$out.site"
+  grep -E ' in section ' "$out.site" | grep -vq ' of /' || die "SIGILL was not raised in the executable"
+  echo "Startup objects: $(arm-linux-gnueabihf-readelf -A "$ROOTFS_DIR/usr/lib/arm-linux-gnueabihf/Scrt1.o" | grep -E 'Tag_CPU_arch:')"
 }
 
 step_glibc_floor() {
@@ -166,7 +203,9 @@ step_glibc_floor() {
       --sysroot="$WORK/sysroots/$sysroot" -fuse-ld=lld "$M0/probe.c" -o "$M0/probe-$sysroot"
     echo "C probe linked against $sysroot: $(max_glibc "$M0/probe-$sysroot")"
   done
-  [[ ! -f "$M0/hello-arm/hello" ]] || echo "NativeAOT linux-arm hello (armv7 sysroot): $(max_glibc "$M0/hello-arm/hello")"
+  [[ ! -f "$M0/hello-arm/hello" ]] || echo "NativeAOT linux-arm hello, armv7 sysroot: $(max_glibc "$M0/hello-arm/hello")"
+  [[ ! -f "$M0/hello-arm-armv6-sysroot/hello" ]] ||
+    echo "NativeAOT linux-arm hello, armv6 sysroot: $(max_glibc "$M0/hello-arm-armv6-sysroot/hello")"
 }
 
 step_manifest() {
@@ -182,7 +221,8 @@ step_manifest() {
     cmake --version | head -1
     dpkg-query -W clang-18 lld-18 llvm-18 cmake ninja-build qemu-user binutils-arm-linux-gnueabihf
     for source in "$WORK"/sysroots/*/.sysroot-source; do
-      [[ -f "$source" ]] && echo "sysroot $(basename "$(dirname "$source")"): $(cat "$source")"
+      [[ -f "$source" ]] || continue
+      echo "sysroot $(basename "$(dirname "$source")"): $(cat "$source")"
     done
   } | tee "$M0_LOGS/manifest-$(host_rid).txt"
 }
