@@ -59,7 +59,7 @@ case "${1:-}" in
     fi
     if [ -n "${ARMV6_DOCKER_ARGS:-}" ]; then
       read -r -a extra <<< "$ARMV6_DOCKER_ARGS"
-      args+=("${extra[@]}")
+      [ "${#extra[@]}" -eq 0 ] || args+=("${extra[@]}")
     fi
     if [ "$action" = shell ]; then
       args+=(-it)
@@ -71,7 +71,11 @@ case "${1:-}" in
     ;;
   info)
     docker image inspect "$IMAGE" --format '{{.Os}}/{{.Architecture}} {{.Id}}'
-    printf 'Volumes: %s-{work,artifacts,dotnet}\n' "$VOLUME"
+    if [ -n "${ARMV6_HOST_WORK:-}" ]; then
+      printf 'State: %s/{work,artifacts,dotnet}\n' "$ARMV6_HOST_WORK"
+    else
+      printf 'State: Docker volumes %s-{work,artifacts,dotnet}\n' "$VOLUME"
+    fi
     ;;
   *) usage; exit 2;;
 esac
