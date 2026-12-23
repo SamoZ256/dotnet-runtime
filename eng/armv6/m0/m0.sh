@@ -84,17 +84,21 @@ sigill_site() {
   qemu=$!
   for _ in $(seq 50); do [[ -S "$socket" ]] && break; sleep 0.1; done
   gdb-multiarch -batch -nx -ex "set sysroot $QEMU_LD_PREFIX" -ex "target remote $socket" \
-    -ex continue -ex 'info symbol $pc' -ex 'x/i $pc' "$exe" 2>&1 | grep -E 'SIGILL|section|=>' || true
+    -ex continue -ex 'x/i $pc' "$exe" 2>&1 | grep -E 'SIGILL|=>' || true
   kill "$qemu" 2> /dev/null || true
   wait "$qemu" 2> /dev/null || true
   rm -f "$socket"
 }
 
-# gdb names the executable after the section for remote targets, and shared libraries
-# always.
+# The function named in gdb's disassembly of the faulting instruction.
+sigill_function() {
+  sed -nE 's/^=> 0x[0-9a-f]+ <([^+>]+)(\+[0-9]+)?>:.*/\1/p' "$1" | head -1
+}
+
 in_executable() {
-  local site="$1" exe="$2"
-  grep -Fq "in section .text of $exe" "$site" || grep -Eq ' in section \.text$' "$site"
+  local function
+  function="$(sigill_function "$1")"
+  [[ -n "$function" ]] && arm-linux-gnueabihf-nm "$2" | awk '{ print $NF }' | grep -Fxq "$function"
 }
 
 max_glibc() {
@@ -192,8 +196,7 @@ step_armv6_c() {
   expect_sigill "$out/hello-v7.log" env ARM_PROFILE=armv6 "$KIT/scripts/qemu-run.sh" "$out/hello-v7"
   qemu_profile armv6
   sigill_site "$out/hello-v7" | tee "$out/hello-v7.site"
-  grep -Eq '^main( \+ [0-9]+)? in section ' "$out/hello-v7.site" && in_executable "$out/hello-v7.site" "$out/hello-v7" ||
-    die "SIGILL was not raised in main"
+  [[ "$(sigill_function "$out/hello-v7.site")" == main ]] || die "SIGILL was not raised in main"
 }
 
 # The upstream ARMv7 build, linked against the ARMv6 sysroot so that the startup objects
