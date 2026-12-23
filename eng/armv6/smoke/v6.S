@@ -2,6 +2,7 @@
 .arch armv6kz
 .fpu vfp
 .arm
+.eabi_attribute Tag_ABI_VFP_args, 1
 .global _start
 .text
 _start:
