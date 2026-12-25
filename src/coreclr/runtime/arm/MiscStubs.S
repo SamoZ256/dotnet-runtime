@@ -2,7 +2,9 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 .syntax unified
+#ifndef HOST_ARMV6
 .thumb
+#endif
 
 #include "AsmMacros_Shared.h"
 
@@ -27,13 +29,23 @@ LEAF_ENTRY RhpStackProbe, _TEXT
     PROLOG_STACK_SAVE r7
 
     mov r5, sp                         // r5 points to some byte on the last probed page
+#ifdef HOST_ARMV6
+    lsr r5, r5, #PROBE_STEP_LOG2
+    lsl r5, r5, #PROBE_STEP_LOG2       // r5 points to the **lowest address** on the last probed page
+#else
     bfc r5, #0, #PROBE_STEP_LOG2  // r5 points to the **lowest address** on the last probed page
+#endif
     mov sp, r5
 
 LOCAL_LABEL(ProbeLoop):
+#ifdef HOST_ARMV6
+    sub sp, sp, #PROBE_STEP            // sp points to the lowest address on the **next page** to probe
+    ldr r5, [sp]                       // sp points to the lowest address on the **last probed** page
+#else
                                            // Immediate operand for the following instruction can not be greater than 4095.
     sub sp, #(PROBE_STEP - 4)     // sp points to the **fourth** byte on the **next page** to probe
     ldr r5, [sp, #-4]!                 // sp points to the lowest address on the **last probed** page
+#endif
     cmp sp, r4
     bhi LOCAL_LABEL(ProbeLoop)         // If (sp > r4), then we need to probe at least one more page.
 
@@ -44,7 +56,7 @@ LEAF_END_MARKED RhpStackProbe, _TEXT
 
 LEAF_ENTRY RhpGcPoll, _TEXT
     PREPARE_EXTERNAL_VAR_INDIRECT G_TRAP_THREADS, r0
-    cbnz        r0, LOCAL_LABEL(RhpGcPoll_RarePath)
+    BRANCH_IF_NOT_ZERO r0, LOCAL_LABEL(RhpGcPoll_RarePath)
     bx          lr
 LOCAL_LABEL(RhpGcPoll_RarePath):
     TAILCALL_GC_POLL_RARE
