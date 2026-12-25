@@ -1,0 +1,136 @@
+{
+  "entries": [
+    {
+      "file": "*libRuntime.*.a",
+      "member": "Runtime.PrivateLibunwind.o",
+      "function": "_ZN9libunwind13Registers_arm9saveVFPv3EPv",
+      "kind": "undecodable",
+      "words": ["ecc00b20"],
+      "count": 1,
+      "justification": "Saves D16-D31 (vstmia r0, {d16-d31}). libunwind calls it only when the unwind information of a frame names one of those registers, which code built for VFPv2 never does.",
+      "reference": "src/native/external/llvm-libunwind/src/UnwindRegistersSave.S; Registers_arm::getFloatRegister and setFloatRegister in src/native/external/llvm-libunwind/src/Registers.hpp"
+    },
+    {
+      "file": "*libRuntime.*.a",
+      "member": "Runtime.PrivateLibunwind.o",
+      "function": "_ZN9libunwind13Registers_arm12restoreVFPv3EPv",
+      "kind": "undecodable",
+      "words": ["ecd00b20"],
+      "count": 1,
+      "justification": "Restores D16-D31 (vldmia r0, {d16-d31}), and only after saveVFPv3 saved them, which code built for VFPv2 never causes.",
+      "reference": "src/native/external/llvm-libunwind/src/UnwindRegistersRestore.S; Registers_arm::restoreSavedFloatRegisters in src/native/external/llvm-libunwind/src/Registers.hpp"
+    },
+    {
+      "file": "*libgcc_eh.a",
+      "member": "libunwind.o",
+      "function": "__gnu_Unwind_Save_VFP_D_16_to_31",
+      "kind": "undecodable",
+      "words": ["ecc00b20"],
+      "count": 1,
+      "justification": "Saves D16-D31 for the EHABI unwinder, which calls it only to pop VFP registers above D15 that a frame's unwind opcodes describe. Code built for VFPv2 never saves them. Static links pull it in from libgcc_eh.a.",
+      "reference": "GCC 12 libgcc/config/arm/libunwind.S, called from _Unwind_VRS_Pop in libgcc/config/arm/unwind-arm.c"
+    },
+    {
+      "file": "*libgcc_eh.a",
+      "member": "libunwind.o",
+      "function": "__gnu_Unwind_Restore_VFP_D_16_to_31",
+      "kind": "undecodable",
+      "words": ["ecd00b20"],
+      "count": 1,
+      "justification": "Restores D16-D31 only after __gnu_Unwind_Save_VFP_D_16_to_31 saved them, which code built for VFPv2 never causes.",
+      "reference": "GCC 12 libgcc/config/arm/libunwind.S, called from restore_non_core_regs and _Unwind_VRS_Pop in libgcc/config/arm/unwind-arm.c"
+    },
+    {
+      "file": "*libgcc_eh.a",
+      "member": "libunwind.o",
+      "function": "__gnu_Unwind_Save_WMMXD",
+      "kind": "coprocessor",
+      "words": ["ece00102", "ece01102", "ece02102", "ece03102", "ece04102", "ece05102", "ece06102", "ece07102",
+                "ece08102", "ece09102", "ece0a102", "ece0b102", "ece0c102", "ece0d102", "ece0e102", "ece0f102"],
+      "count": 16,
+      "justification": "Saves the iWMMXt data registers (stcl p1) for the EHABI unwinder, which calls it only to pop iWMMXt registers that a frame's unwind opcodes describe. Code built for ARM1176, which has no iWMMXt unit, never describes them. Static links pull it in from libgcc_eh.a.",
+      "reference": "GCC 12 libgcc/config/arm/libunwind.S, called from _Unwind_VRS_Pop in libgcc/config/arm/unwind-arm.c for the iWMMXt opcodes of __gnu_unwind_execute in libgcc/unwind-arm-common.inc"
+    },
+    {
+      "file": "*libgcc_eh.a",
+      "member": "libunwind.o",
+      "function": "__gnu_Unwind_Restore_WMMXD",
+      "kind": "coprocessor",
+      "words": ["ecf00102", "ecf01102", "ecf02102", "ecf03102", "ecf04102", "ecf05102", "ecf06102", "ecf07102",
+                "ecf08102", "ecf09102", "ecf0a102", "ecf0b102", "ecf0c102", "ecf0d102", "ecf0e102", "ecf0f102"],
+      "count": 16,
+      "justification": "Restores the iWMMXt data registers (ldcl p1) only after __gnu_Unwind_Save_WMMXD saved them, which code built for ARM1176 never causes.",
+      "reference": "GCC 12 libgcc/config/arm/libunwind.S, called from _Unwind_VRS_Pop and restore_non_core_regs in libgcc/config/arm/unwind-arm.c"
+    },
+    {
+      "file": "*libgcc_eh.a",
+      "member": "libunwind.o",
+      "function": "__gnu_Unwind_Save_WMMXC",
+      "kind": "coprocessor",
+      "words": ["fca08101", "fca09101", "fca0a101", "fca0b101"],
+      "count": 4,
+      "justification": "Saves the iWMMXt control registers (stc2 p1) for the EHABI unwinder, which calls it only to pop iWMMXt registers that a frame's unwind opcodes describe. Code built for ARM1176 never describes them.",
+      "reference": "GCC 12 libgcc/config/arm/libunwind.S, called from _Unwind_VRS_Pop in libgcc/config/arm/unwind-arm.c for the iWMMXt opcodes of __gnu_unwind_execute in libgcc/unwind-arm-common.inc"
+    },
+    {
+      "file": "*libgcc_eh.a",
+      "member": "libunwind.o",
+      "function": "__gnu_Unwind_Restore_WMMXC",
+      "kind": "coprocessor",
+      "words": ["fcb08101", "fcb09101", "fcb0a101", "fcb0b101"],
+      "count": 4,
+      "justification": "Restores the iWMMXt control registers (ldc2 p1) only after __gnu_Unwind_Save_WMMXC saved them, which code built for ARM1176 never causes.",
+      "reference": "GCC 12 libgcc/config/arm/libunwind.S, called from _Unwind_VRS_Pop and restore_non_core_regs in libgcc/config/arm/unwind-arm.c"
+    },
+    {
+      "file": "*libc.a",
+      "member": "setjmp.o",
+      "function": "__sigsetjmp",
+      "kind": "coprocessor",
+      "words": ["ececa102", "ececb102", "ececc102", "ececd102", "ecece102", "ececf102"],
+      "count": 6,
+      "justification": "Saves the call-preserved iWMMXt registers wR10-wR15 (stcl p1) only if the kernel reports HWCAP_ARM_IWMMXT, which it never does on ARM1176.",
+      "reference": "glibc 2.36 sysdeps/arm/setjmp.S"
+    },
+    {
+      "file": "*libc.a",
+      "member": "__longjmp.o",
+      "function": "__longjmp",
+      "kind": "coprocessor",
+      "words": ["ecfca102", "ecfcb102", "ecfcc102", "ecfcd102", "ecfce102", "ecfcf102"],
+      "count": 6,
+      "justification": "Restores the call-preserved iWMMXt registers wR10-wR15 (ldcl p1) only if the kernel reports HWCAP_ARM_IWMMXT, which it never does on ARM1176.",
+      "reference": "glibc 2.36 sysdeps/arm/__longjmp.S"
+    },
+    {
+      "file": "*libc.a",
+      "member": "____longjmp_chk.o",
+      "function": "____longjmp_chk",
+      "kind": "coprocessor",
+      "words": ["ecfca102", "ecfcb102", "ecfcc102", "ecfcd102", "ecfce102", "ecfcf102"],
+      "count": 6,
+      "justification": "Restores the call-preserved iWMMXt registers wR10-wR15 (ldcl p1) only if the kernel reports HWCAP_ARM_IWMMXT, which it never does on ARM1176.",
+      "reference": "glibc 2.36 sysdeps/unix/sysv/linux/arm/____longjmp_chk.S, which includes sysdeps/arm/__longjmp.S"
+    },
+    {
+      "file": "*libc.a",
+      "member": "getcontext.o",
+      "function": "getcontext",
+      "kind": "coprocessor",
+      "words": ["ece0a102", "ece0b102", "ece0c102", "ece0d102", "ece0e102", "ece0f102"],
+      "count": 6,
+      "justification": "Saves the call-preserved iWMMXt registers wR10-wR15 (stcl p1) only if the kernel reports HWCAP_ARM_IWMMXT, which it never does on ARM1176.",
+      "reference": "glibc 2.36 sysdeps/unix/sysv/linux/arm/getcontext.S"
+    },
+    {
+      "file": "*libc.a",
+      "member": "setcontext.o",
+      "function": "setcontext",
+      "kind": "coprocessor",
+      "words": ["ecf0a102", "ecf0b102", "ecf0c102", "ecf0d102", "ecf0e102", "ecf0f102"],
+      "count": 6,
+      "justification": "Restores the call-preserved iWMMXt registers wR10-wR15 (ldcl p1) only if the kernel reports HWCAP_ARM_IWMMXT, which it never does on ARM1176.",
+      "reference": "glibc 2.36 sysdeps/unix/sysv/linux/arm/setcontext.S"
+    }
+  ]
+}
