@@ -13,11 +13,15 @@ set(Z_PREFIX ON)
 set(WITH_RVV OFF)
 # zlib-ng 2.3.3 does not build with Zbc enabled and RVV disabled.
 set(WITH_RISCV_ZBC OFF)
-# We don't support ARMv6 and the check works incorrectly when compiling for ARMv7 w/ Thumb instruction set
+# We don't use zlib-ng's ARMv6 SIMD code and the check works incorrectly when compiling for ARMv7 w/ Thumb instruction set
 set(WITH_ARMV6 OFF)
 # The checks for NEON_AVAILABLE and NEON_HAS_LD4 work incorrectly when compiling for arm32.
-if(CLR_CMAKE_TARGET_ARCH_ARM AND CLR_CMAKE_TARGET_LINUX)
+if((CLR_CMAKE_TARGET_ARCH_ARM OR CLR_CMAKE_TARGET_ARCH_ARMV6) AND CLR_CMAKE_TARGET_LINUX)
     set(WITH_NEON OFF)
+endif()
+# The ARMv8 CRC32 checks pass for ARMv6 because they do not see the ARMv6 compile options.
+if(CLR_CMAKE_TARGET_ARCH_ARMV6)
+    set(WITH_ARMV8 OFF)
 endif()
 
 if (CLR_CMAKE_TARGET_BROWSER)
