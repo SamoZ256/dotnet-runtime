@@ -129,8 +129,20 @@ armv6_attribute_violations() {
   done
 }
 
+dpkg_version() { dpkg-query --admindir="$1/var/lib/dpkg" --show --showformat='${Version}' "$2" 2>/dev/null; }
+
+# True if PATH exists and resolves to a location inside ROOT.
+resolves_inside() {
+  local real
+  real="$(realpath -e "$2" 2>/dev/null)" && [[ "$real" == "$(realpath "$1")/"* ]]
+}
+
+# Checks a sysroot of KIND: armv7, armv6-base (an ARMv6 userspace as installed) or armv6
+# (the build sysroot, which also has the development files of the libraries the native
+# build uses).
 check_rootfs() {
-  local root="$1" kind="$2" multiarch gccdir bad f
+  local root="$1" kind="$2" multiarch gccdir bad f dev version
+  case "$kind" in armv6|armv6-base|armv7) ;; *) die "Unknown sysroot kind: $kind";; esac
   multiarch="$root/usr/lib/arm-linux-gnueabihf"
   [[ -d "$root/usr/include" ]] || die "Missing development headers: $root/usr/include"
   [[ -e "$root/lib/ld-linux-armhf.so.3" ]] || die "Missing ARM hard-float loader: $root/lib/ld-linux-armhf.so.3"
@@ -142,9 +154,20 @@ check_rootfs() {
   [[ -n "$gccdir" && -f "$gccdir/crtbeginS.o" && -f "$gccdir/libgcc.a" ]] || die "Missing libgcc under $root/usr/lib/gcc/arm-linux-gnueabihf"
   # .NET builds ARM32 code with _TIME_BITS=64, which needs glibc 2.34 or newer.
   grep -aq 'GLIBC_2\.34' "$multiarch/libc.so.6" || die "glibc in $root is older than 2.34"
-  if [[ "$kind" == armv6 ]]; then
+  if [[ "$kind" == armv6* ]]; then
     bad="$(armv6_attribute_violations "$multiarch"/{libc.so.6,Scrt1.o,crt1.o,crti.o,crtn.o,libc_nonshared.a} \
       "$gccdir"/{crtbeginS.o,crtendS.o,libgcc.a,libgcc_eh.a})"
     [[ -z "$bad" ]] || die "$root contains objects built for a newer architecture than ARMv6:"$'\n'"$bad"
   fi
+  [[ "$kind" == armv6 ]] || return 0
+  for f in include/openssl/ssl.h include/arm-linux-gnueabihf/openssl/opensslconf.h include/unicode/ucurr.h \
+    include/gssapi/gssapi_ext.h include/arm-linux-gnueabihf/lttng/tracepoint.h \
+    lib/arm-linux-gnueabihf/{libssl,libcrypto,libicuuc,libicui18n,libgssapi_krb5,liblttng-ust}.so; do
+    resolves_inside "$root" "$root/usr/$f" || die "$root/usr/$f is missing or resolves outside $root"
+  done
+  for dev in libssl-dev:libssl3 libicu-dev:libicu72 libkrb5-dev:libkrb5-3 liblttng-ust-dev:liblttng-ust1; do
+    version="$(dpkg_version "$root" "${dev#*:}")" || die "${dev#*:} is not installed in $root"
+    [[ "$(dpkg_version "$root" "${dev%:*}")" == "$version" ]] ||
+      die "${dev%:*} in $root does not have the version of ${dev#*:} ($version)"
+  done
 }

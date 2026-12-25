@@ -119,4 +119,14 @@ except SystemExit as e:
 else:
     sys.exit("ERROR: resolved libfoo-dev 1.1 against libfoo1 1.0")
 PY
-echo 'PASS mock doctor, QEMU and ISA check statuses, host platform selection, unimplemented-port guard, sysroot symlinks, -dev resolution'
+# A package is merged through the merged-/usr symlinks and may not replace files.
+mkdir -p "$root/var/lib/dpkg" "$tmp/deb/lib" "$tmp/deb/usr/share/doc/libfoo-dev"
+touch "$tmp/deb/lib/libfoo.a" "$tmp/deb/usr/share/doc/libfoo-dev/copyright" "$root/var/lib/dpkg/status"
+printf 'Package: libfoo-dev\nVersion: 1.0\n' > "$tmp/control"
+"$KIT/scripts/sysroot-tree.py" overlay "$root" "$tmp/deb" "$tmp/control"
+[[ -L "$root/lib" && -f "$root/usr/lib/libfoo.a" ]]
+[[ "$(cat "$root/var/lib/dpkg/status")" == $'Package: libfoo-dev\nStatus: install ok installed\nVersion: 1.0' ]]
+if "$KIT/scripts/sysroot-tree.py" overlay "$root" "$tmp/deb" "$tmp/control" 2>/dev/null; then
+  echo 'ERROR: a package replaced installed files'; exit 1
+fi
+echo 'PASS mock doctor, QEMU and ISA check statuses, host platform selection, unimplemented-port guard, sysroot symlinks, -dev resolution and packages'
