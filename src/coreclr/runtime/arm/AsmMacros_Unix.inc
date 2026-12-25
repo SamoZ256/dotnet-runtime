@@ -2,7 +2,9 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 .macro LEAF_ENTRY Name, Section
+#ifndef HOST_ARMV6
         .thumb_func
+#endif
         .global C_FUNC(\Name)
         .type \Name, %function
 C_FUNC(\Name):
@@ -21,7 +23,9 @@ C_FUNC(\Name):
 .endm
 
 .macro PATCH_LABEL Name
+#ifndef HOST_ARMV6
         .thumb_func
+#endif
         .global C_FUNC(\Name)
 C_FUNC(\Name):
 .endm
@@ -32,7 +36,9 @@ C_FUNC(\Name):
 .endm
 
 .macro LEAF_END_MARKED Name, Section
+#ifndef HOST_ARMV6
         .thumb_func
+#endif
         .global C_FUNC(\Name\()_End)
 C_FUNC(\Name\()_End):
         LEAF_END \Name, \Section
@@ -55,6 +61,29 @@ C_FUNC(\Name):
 C_FUNC(\Name):
 .endm
 
+#ifdef HOST_ARMV6
+// ARMv6 has no movw/movt. Load the PC-relative offset from an inline literal that the code branches
+// over. In ARM state, pc reads as the address of the instruction + 8.
+.macro PREPARE_EXTERNAL_VAR Name, HelperReg
+        ldr \HelperReg, .LPREPARE_EXTERNAL_VAR_Offset\@
+.LPREPARE_EXTERNAL_VAR_Base\@:
+        add \HelperReg, pc, \HelperReg
+        b .LPREPARE_EXTERNAL_VAR_End\@
+.LPREPARE_EXTERNAL_VAR_Offset\@:
+        .long C_FUNC(\Name) - (.LPREPARE_EXTERNAL_VAR_Base\@ + 8)
+.LPREPARE_EXTERNAL_VAR_End\@:
+.endm
+
+.macro PREPARE_EXTERNAL_VAR_INDIRECT Name, HelperReg
+        ldr \HelperReg, .LPREPARE_EXTERNAL_VAR_Offset\@
+.LPREPARE_EXTERNAL_VAR_Base\@:
+        ldr \HelperReg, [pc, \HelperReg]
+        b .LPREPARE_EXTERNAL_VAR_End\@
+.LPREPARE_EXTERNAL_VAR_Offset\@:
+        .long C_FUNC(\Name) - (.LPREPARE_EXTERNAL_VAR_Base\@ + 8)
+.LPREPARE_EXTERNAL_VAR_End\@:
+.endm
+#else
 .macro PREPARE_EXTERNAL_VAR Name, HelperReg
         movw \HelperReg, #:lower16:C_FUNC(\Name) - (. + 12)
         movt \HelperReg, #:upper16:C_FUNC(\Name) - (. + 8)
@@ -67,6 +96,7 @@ C_FUNC(\Name):
         add \HelperReg, pc
         ldr \HelperReg, [\HelperReg]
 .endm
+#endif
 
 .macro push_nonvol_reg Register
         push \Register
@@ -129,7 +159,7 @@ C_FUNC(\Name):
 .endm
 
 .macro EMIT_BREAKPOINT
-#ifdef __armv6__
+#ifdef HOST_ARMV6
         .inst 0xe7f001f0
 #else
         .inst.w 0xde01
@@ -210,11 +240,56 @@ C_FUNC(\Name):
 
 // Loads a 32bit constant into destination register
 .macro MOV32 DestReg, Constant
+#ifdef HOST_ARMV6
+        // ARMv6 has no movw/movt; build the constant one byte at a time.
+        mov \DestReg, #((\Constant) & 0xFF)
+        .if ((\Constant) & 0xFF00)
+        orr \DestReg, \DestReg, #((\Constant) & 0xFF00)
+        .endif
+        .if ((\Constant) & 0xFF0000)
+        orr \DestReg, \DestReg, #((\Constant) & 0xFF0000)
+        .endif
+        .if ((\Constant) & 0xFF000000)
+        orr \DestReg, \DestReg, #((\Constant) & 0xFF000000)
+        .endif
+#else
         movw \DestReg, #((\Constant) & 0xFFFF)
         movt \DestReg, #((\Constant) >> 16)
+#endif
 .endm
 
-// thumb with PIC version
+// Full data memory barrier. ARMv6 has no dmb, so it uses the CP15 barrier operation, which takes a
+// zeroed register.
+.macro DATA_MEMORY_BARRIER ScratchReg
+#ifdef HOST_ARMV6
+        mov \ScratchReg, #0
+        mcr p15, 0, \ScratchReg, c7, c10, 5
+#else
+        dmb
+#endif
+.endm
+
+// cbz and cbnz exist only in Thumb state. The ARMv6 versions compare instead and so change the
+// condition flags.
+.macro BRANCH_IF_ZERO Reg, Label
+#ifdef HOST_ARMV6
+        cmp \Reg, #0
+        beq \Label
+#else
+        cbz \Reg, \Label
+#endif
+.endm
+
+.macro BRANCH_IF_NOT_ZERO Reg, Label
+#ifdef HOST_ARMV6
+        cmp \Reg, #0
+        bne \Label
+#else
+        cbnz \Reg, \Label
+#endif
+.endm
+
+// PIC version
 .macro INLINE_GET_TLS_VAR Var
         ldr     r0, 2f
 1:
@@ -229,7 +304,12 @@ C_FUNC(\Name):
 2:
         .extern \Var
         .type \Var, tls_object
+        // pc reads as the address of the add + 8 in ARM state and + 4 in Thumb state.
+#ifdef HOST_ARMV6
+        .long  \Var(TLSGD) + (2b - 1b - 8)
+#else
         .long  \Var(TLSGD) + (2b - 1b - 4)
+#endif
 3:
 .endm
 

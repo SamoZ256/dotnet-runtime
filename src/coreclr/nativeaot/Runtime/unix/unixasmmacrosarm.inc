@@ -58,7 +58,11 @@
         str         \trashReg, [sp, #(11 * 4)]
 
         // Record the bitmask of saved registers in the frame (slot #3).
+#ifdef HOST_ARMV6
+        MOV32       \trashReg, DEFAULT_FRAME_SAVE_FLAGS
+#else
         mov         \trashReg, #DEFAULT_FRAME_SAVE_FLAGS
+#endif
         str         \trashReg, [sp, #(3 * 4)]
 
         mov         \trashReg, sp
@@ -90,7 +94,7 @@
         // Thread::Unhijack()
         //
         ldr         \trashReg1, [\threadReg, #OFFSETOF__Thread__m_pvHijackedReturnAddress]
-        cbz         \trashReg1, 1f
+        BRANCH_IF_ZERO \trashReg1, 1f
 
         ldr         \trashReg2, [\threadReg, #OFFSETOF__Thread__m_ppvHijackedReturnAddressLocation]
         str         \trashReg1, [\trashReg2]
