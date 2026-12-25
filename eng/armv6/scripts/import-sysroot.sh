@@ -27,25 +27,8 @@ mkdir "$root"
 
 case "$source_file" in
   *.img|*.img.xz)
-    image="$source_file"
-    if [[ "$image" == *.xz ]]; then
-      xz -dc "$image" > "$tmp/disk.img"
-      image="$tmp/disk.img"
-    fi
-    read -r start size sector < <(sfdisk -J "$image" | python3 -I -c '
-import json, sys
-table = json.load(sys.stdin)["partitiontable"]
-linux = ("83", "0FC63DAF-8483-4772-8E79-3D69D8477DE4")
-part = next(p for p in table["partitions"] if p["type"].upper() in linux)
-print(part["start"], part["size"], table.get("sectorsize", 512))')
-    dd if="$image" of="$tmp/rootfs.img" bs="$sector" skip="$start" count="$size" status=none
     # A sysroot needs the libraries, headers, loader configuration and the package list.
-    for entry in usr lib bin sbin etc; do
-      debugfs -R "rdump /$entry $root" "$tmp/rootfs.img"
-    done
-    mkdir -p "$root/var/lib/dpkg"
-    debugfs -R "dump /var/lib/dpkg/status $root/var/lib/dpkg/status" "$tmp/rootfs.img"
-    rm -f "$tmp/rootfs.img" "$tmp/disk.img"
+    extract_image_root "$source_file" "$tmp" "$root" /usr /lib /bin /sbin /etc /var/lib/dpkg/status
     ;;
   *)
     strip=()
