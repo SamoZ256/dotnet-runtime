@@ -40,33 +40,7 @@ case "$source_file" in
     ;;
 esac
 
-# Absolute symlinks must resolve inside the sysroot, not on the host.
-python3 -I - "$root" "$prefix" <<'PY'
-import os, sys
-root, prefix = sys.argv[1], sys.argv[2]
-escaping, dangling = [], 0
-for folder, dirs, files in os.walk(root):
-    for name in dirs + files:
-        path = os.path.join(folder, name)
-        if not os.path.islink(path):
-            continue
-        link = os.readlink(path)
-        if prefix and (link == "/" + prefix or link.startswith("/" + prefix + "/")):
-            link = link[len(prefix) + 1:] or "/"
-        if link.startswith("/"):
-            link = os.path.relpath(os.path.join(root, link.lstrip("/")), folder)
-            os.unlink(path)
-            os.symlink(link, path)
-        target = os.path.normpath(os.path.join(os.path.relpath(folder, root), link))
-        if target == ".." or target.startswith("../"):
-            escaping.append(f"{os.path.relpath(path, root)} -> {link}")
-        elif not os.path.exists(path):
-            dangling += 1
-if escaping:
-    sys.exit("Symlinks escaping the sysroot:\n" + "\n".join(escaping))
-print(f"Dangling symlinks: {dangling}")
-PY
-
+"$KIT/scripts/fix-symlinks.py" "$root" "$prefix"
 check_rootfs "$root" "$kind"
 printf '%s  %s\n' "$actual" "$(basename "$source_file")" > "$root/.sysroot-source"
 mv "$root" "$dest"

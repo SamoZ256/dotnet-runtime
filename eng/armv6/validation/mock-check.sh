@@ -77,4 +77,16 @@ touch "$ARMV6_WORK/runtime/build.sh"
 chmod +x "$ARMV6_WORK/runtime/build.sh"
 if "$KIT/scripts/build-runtime.sh" armv6 > "$tmp/guard" 2>&1; then exit 1; fi
 grep -Fq 'ARMv6 backend not implemented' "$tmp/guard"
-echo 'PASS mock doctor, QEMU and ISA check statuses, host platform selection, unimplemented-port guard'
+# Absolute symlinks and links into the --root prefix are made relative; a link out of the
+# sysroot is rejected.
+root="$tmp/rootfs"
+mkdir -p "$root/usr/lib"
+ln -s usr/lib "$root/lib"
+touch "$root/usr/lib/libz.so.1"
+ln -s /lib/libz.so.1 "$root/usr/lib/libz.so"
+ln -s /crossrootfs/arm/usr/lib/libz.so.1 "$root/usr/lib/libz-prefix.so"
+"$KIT/scripts/fix-symlinks.py" "$root" crossrootfs/arm > /dev/null
+[[ "$(readlink "$root/usr/lib/libz.so")" == ../../lib/libz.so.1 && -f "$root/usr/lib/libz-prefix.so" ]]
+ln -s ../../../libz.so.1 "$root/usr/lib/libz-escape.so"
+if "$KIT/scripts/fix-symlinks.py" "$root" > /dev/null 2>&1; then echo 'ERROR: accepted a symlink out of the sysroot'; exit 1; fi
+echo 'PASS mock doctor, QEMU and ISA check statuses, host platform selection, unimplemented-port guard, sysroot symlinks'
