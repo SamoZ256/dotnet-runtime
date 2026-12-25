@@ -78,7 +78,7 @@ jobs:
           # Test results stay in artifacts/, outside the work directory.
           (cd "$ARMV6_HOST_WORK/artifacts" &&
             sudo find . -name '*.testRun.xml*' -o -name testResults.xml -o -name qemu-run.log) > "$RUNNER_TEMP/results.txt" || true
-          sudo tar -C "$ARMV6_HOST_WORK/work" --ignore-failed-read -czf "$RUNNER_TEMP/m0-logs.tar.gz" logs smoke m0
+          sudo tar -C "$ARMV6_HOST_WORK/work" --ignore-failed-read -czf "$RUNNER_TEMP/m0-logs.tar.gz" logs smoke toolchain m0
           sudo tar -C "$ARMV6_HOST_WORK/artifacts" --ignore-failed-read -czf "$RUNNER_TEMP/m0-results.tar.gz" -T "$RUNNER_TEMP/results.txt"
           sudo chown "$(id -u)" "$RUNNER_TEMP"/m0-*.tar.gz
 

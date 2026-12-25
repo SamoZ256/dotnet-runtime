@@ -161,22 +161,8 @@ step_libs_arm() {
     --known-failure "$KNOWN_AS_ROOT" "${KNOWN_LIBS_UNDER_QEMU[@]/#/--known-failure=}" artifacts/bin
 }
 
-step_armv6_c() {
-  local out="$WORK/smoke/abi-$(host_rid)"
-  mkdir -p "$WORK/bin"
-  printf '#!/bin/sh\nexec clang --target=arm-linux-gnueabihf -fuse-ld=lld "$@"\n' > "$WORK/bin/armv6-cc"
-  chmod +x "$WORK/bin/armv6-cc"
-  export ROOTFS_DIR="$WORK/sysroots/armv6"
-  ARMV6_CC="$WORK/bin/armv6-cc" "$KIT/scripts/verify-toolchain.sh"
-  # The same program built for ARMv7 against the same sysroot must stop in main on ARM1176.
-  # ARM state keeps the ARMv7-only instructions undefined on ARMv6; Thumb-2 would not trap.
-  "$WORK/bin/armv6-cc" --sysroot="$ROOTFS_DIR" -march=armv7-a -marm -mfpu=vfpv3 -mfloat-abi=hard -O2 \
-    "$KIT/smoke/hello.c" -L"$out" -Wl,-rpath,'$ORIGIN' -labi -o "$out/hello-v7"
-  expect_sigill "$out/hello-v7.log" env ARM_PROFILE=armv6 "$KIT/scripts/qemu-run.sh" "$out/hello-v7"
-  qemu_profile armv6
-  sigill_site "$out/hello-v7" | tee "$out/hello-v7.site"
-  [[ "$(sigill_function "$out/hello-v7.site")" == main ]] || die "SIGILL was not raised in main"
-}
+# The ABI checks, and the ARMv7 build of the same program, which must stop in main on ARM1176.
+step_armv6_c() { ROOTFS_DIR="$WORK/sysroots/armv6" "$KIT/scripts/toolchain-check.sh" abi negative; }
 
 # The upstream ARMv7 build, linked against the ARMv6 sysroot so that the startup objects
 # are ARMv6, runs on that userspace with an ARMv7 CPU and stops with SIGILL inside the
