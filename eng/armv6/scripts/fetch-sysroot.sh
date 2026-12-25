@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Downloads, verifies and imports a pinned sysroot into $WORK/sysroots/<name>:
 #   armv7         linux-arm rootfs of the official build image (Ubuntu 22.04, ARMv7)
-#   armv6         the ARMv6 build sysroot made by build-sysroot.sh from the inputs in
-#                 eng/armv6/sysroot: Raspberry Pi OS Lite (Legacy, 32-bit) Bookworm, the
-#                 oldest Raspberry Pi OS with the glibc 2.34 time64 interfaces that ARM32
-#                 .NET requires, with the development files the native build needs
+#   armv6         the ARMv6 build sysroot pinned in eng/armv6/sysroot/bookworm.image:
+#                 Raspberry Pi OS Lite (Legacy, 32-bit) Bookworm, the oldest Raspberry Pi
+#                 OS with the glibc 2.34 time64 interfaces that ARM32 .NET requires, with
+#                 the development files the native build needs. Built with
+#                 build-sysroot.sh until a published copy is pinned.
 #   armv6-trixie  Raspberry Pi OS Lite (32-bit) Trixie
 set -euo pipefail
 source "$(dirname "$0")/common.sh"
@@ -16,6 +17,17 @@ mkdir -p "$downloads"
 imported() {
   local source="$WORK/sysroots/$name/.sysroot-source"
   [[ -f "$source" ]] && grep -q "^$1 " "$source" && echo "Using existing $WORK/sysroots/$name"
+}
+
+# Downloads a blob of a public GHCR repository with an anonymous pull token.
+ghcr_blob() {
+  local repository="$1" digest="$2" file="$3" token
+  if [[ -f "$file" ]] && echo "$digest  $file" | sha256sum --check --status; then
+    return
+  fi
+  token="$(curl -fsS "https://ghcr.io/token?scope=repository:$repository:pull" |
+    python3 -I -c 'import json, sys; print(json.load(sys.stdin)["token"])')"
+  download "https://ghcr.io/v2/$repository/blobs/sha256:$digest" "$file" "$digest" --oauth2-bearer "$token"
 }
 
 case "$name" in
@@ -30,10 +42,18 @@ case "$name" in
     SYSROOT_NAME="$name" "$KIT/scripts/import-sysroot.sh" --root crossrootfs/arm armv7 "$file" "$layer"
     ;;
   armv6)
-    "$KIT/scripts/build-sysroot.sh" "$WORK/sysroot-build"
-    file="$WORK/sysroot-build/sysroot.tar.gz"
-    sha="$(sha256sum "$file" | cut -d' ' -f1)"
-    imported "$sha" && exit 0
+    source "$KIT/sysroot/bookworm.image"
+    if [[ -n "$SYSROOT_LAYER" ]]; then
+      imported "$SYSROOT_LAYER" && exit 0
+      file="$downloads/armv6-sysroot-$SYSROOT_LAYER.tar.gz"
+      ghcr_blob "${SYSROOT_REPOSITORY#ghcr.io/}" "$SYSROOT_LAYER" "$file"
+      sha="$SYSROOT_LAYER"
+    else
+      "$KIT/scripts/build-sysroot.sh" "$WORK/sysroot-build"
+      file="$WORK/sysroot-build/sysroot.tar.gz"
+      sha="$(sha256sum "$file" | cut -d' ' -f1)"
+      imported "$sha" && exit 0
+    fi
     SYSROOT_NAME="$name" "$KIT/scripts/import-sysroot.sh" --root crossrootfs/armv6 armv6 "$file" "$sha"
     ;;
   armv6-trixie)
