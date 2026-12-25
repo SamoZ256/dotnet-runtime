@@ -67,35 +67,6 @@ publish_live() {
     -p:_IlcReferencedAsPackage=false "$@"
 }
 
-expect_sigill() {
-  local log="$1"; shift
-  local rc=0
-  "$@" > "$log" 2>&1 || rc=$?
-  [[ "$rc" -eq 132 ]] && grep -q 'uncaught target signal 4' "$log" || die "Expected SIGILL, got exit status $rc; see $log"
-}
-
-# Prints where an ARM32 executable stops with SIGILL under the current QEMU profile, so
-# that the signal can be attributed to code in the executable rather than to libc or
-# the startup objects.
-sigill_site() {
-  local exe="$1" socket qemu
-  socket="$(mktemp -u "$WORK/.gdb.XXXXXX")"
-  qemu-arm -g "$socket" "$exe" > /dev/null 2>&1 &
-  qemu=$!
-  for _ in $(seq 50); do [[ -S "$socket" ]] && break; sleep 0.1; done
-  gdb-multiarch -batch -nx -ex "set sysroot $QEMU_LD_PREFIX" -ex "target remote $socket" \
-    -ex continue -ex 'x/i $pc' -ex 'p/x $pc' -ex 'info sharedlibrary' "$exe" 2>&1 |
-    grep -E 'SIGILL|^=>|^\$1 = |^0x[0-9a-f]+ +0x[0-9a-f]+ ' || true
-  kill "$qemu" 2> /dev/null || true
-  wait "$qemu" 2> /dev/null || true
-  rm -f "$socket"
-}
-
-# The function named in gdb's disassembly of the faulting instruction.
-sigill_function() {
-  sed -nE 's/^=> 0x[0-9a-f]+ <([^+>]+)(\+[0-9]+)?>:.*/\1/p' "$1" | head -1
-}
-
 # True if the faulting address is outside every shared library, i.e. in the executable.
 # Symbols cannot be used for this: NativeAOT links with --discard-all.
 in_executable() {
