@@ -1,0 +1,6 @@
+# Compile definitions of the NativeAOT runtime objects that differ from the linux-arm build
+# (compare-builds.py defines --only /nativeaot/). Anything else is a parity bug.
++HOST_ARMV6
++TARGET_ARMV6
++CLR_ARM_FPU_CAPABILITY=0x0
+-CLR_ARM_FPU_CAPABILITY=0x7
