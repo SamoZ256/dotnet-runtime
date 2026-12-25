@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Usage: armv6-cc [--c++] ARGS...
+#
+# Runs clang, or clang++ with --c++, against $ROOTFS_DIR (default: the armv6 sysroot)
+# with the target, sysroot and code generation flags of the runtime's armv6 build.
+set -euo pipefail
+source "$(dirname "$0")/common.sh"
+driver=clang
+if [[ "${1:-}" == --c++ ]]; then
+  driver=clang++
+  shift
+fi
+sysroot="${ROOTFS_DIR:-$WORK/sysroots/armv6}"
+[[ -d "$sysroot" ]] || die "Missing sysroot: $sysroot"
+# eng/common/cross/toolchain.cmake and eng/native/configurecompiler.cmake; -marm is clang's default for ARMv6.
+flags=(--target=arm-linux-gnueabihf --sysroot="$sysroot" --gcc-toolchain="$sysroot/usr"
+  -march=armv6zk -mcpu=arm1176jzf-s -mfpu=vfp -mfloat-abi=hard -marm -D_FILE_OFFSET_BITS=64 -D_TIME_BITS=64)
+# The build passes lld in LDFLAGS (eng/common/native/init-compiler.sh); compile-only
+# steps ignore it without warning.
+exec "$driver" "${flags[@]}" --start-no-unused-arguments -fuse-ld=lld --end-no-unused-arguments "$@"
