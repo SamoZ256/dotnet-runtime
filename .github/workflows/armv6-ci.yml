@@ -1,9 +1,19 @@
-name: ARMv6 baseline
+name: ARMv6
 
+# M1 (toolchain, sysroot and the armv6 native runtime) runs for every push. The M0 baseline
+# builds and tests the upstream host and linux-arm targets for an hour per job, so it runs
+# weekly and on request.
 on:
   push:
     branches: [armv6]
+  schedule:
+    - cron: '0 3 * * 1'
   workflow_dispatch:
+    inputs:
+      baseline:
+        description: Also run the M0 baseline
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -14,7 +24,7 @@ concurrency:
 
 jobs:
   m0:
-    if: github.repository != 'dotnet/runtime'
+    if: github.repository != 'dotnet/runtime' && (github.event_name == 'schedule' || inputs.baseline)
     name: ${{ matrix.job }} (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 355
@@ -87,3 +97,95 @@ jobs:
         with:
           name: m0-${{ matrix.job }}-${{ matrix.arch }}
           path: ${{ runner.temp }}/m0-*.tar.gz
+
+  m1:
+    if: github.repository != 'dotnet/runtime'
+    name: ${{ matrix.job }} (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+        job: [toolchain, armv6-native, armv7-zero-diff]
+        include:
+          - runner: ubuntu-24.04
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+          - job: toolchain
+            steps: >-
+              doctor mock-check isa-selftest qemu-smoke sysroot-armv6 toolchain-link toolchain-tls
+              toolchain-eh toolchain-atomics toolchain-barriers toolchain-abi toolchain-time64
+              toolchain-isolation toolchain-sysroot-isa toolchain-negative manifest
+          - job: armv6-native
+            steps: >-
+              doctor sysroot-armv6 build-armv6-release build-armv6-checked isa-gate link-closure
+              build-hygiene helpers-armv6 libs-armv6 thumb-coupled-inventory collect-armv6 manifest
+          - job: armv7-zero-diff
+            steps: >-
+              doctor sysroot-armv7 zero-diff isa-control helpers-armv7 libs-armv7 collect-arm manifest
+    env:
+      BUILD_ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # zero-diff builds the upstream commit the branch is based on as well.
+      - name: Fetch the upstream base
+        if: matrix.job == 'armv7-zero-diff'
+        run: git fetch --no-tags --depth=1 origin "$(cat eng/armv6/upstream-base)"
+
+      - name: Prepare disk
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+          work="$HOME/armv6"
+          if mountpoint -q /mnt; then work=/mnt/armv6; fi
+          sudo mkdir -p "$work"
+          sudo chown "$(id -u):$(id -g)" "$work"
+          echo "ARMV6_HOST_WORK=$work" >> "$GITHUB_ENV"
+          df -h / "$work"
+
+      - name: Host facts
+        run: |
+          echo "Image: $ImageOS $ImageVersion"
+          lscpu
+          free -g
+
+      - name: Build dev image
+        run: eng/armv6/dev.sh image && eng/armv6/dev.sh info
+
+      - name: Run M1 steps
+        run: eng/armv6/dev.sh run /kit/m1/m1.sh ${{ matrix.steps }}
+
+      - name: Collect logs
+        if: always()
+        run: |
+          [ -n "${ARMV6_HOST_WORK:-}" ] || exit 0
+          sudo mkdir -p "$ARMV6_HOST_WORK/work/logs"
+          eng/armv6/dev.sh info | sudo tee "$ARMV6_HOST_WORK/work/logs/image.txt" > /dev/null || true
+          sudo tar -C "$ARMV6_HOST_WORK/work" --ignore-failed-read --exclude=m1/outputs -czf "$RUNNER_TEMP/m1-logs.tar.gz" \
+            logs m1 helpers libs-native toolchain isa-selftest smoke \
+            zero-diff/base.json zero-diff/head.json zero-diff/report.json zero-diff/commits.txt
+          sudo chown "$(id -u)" "$RUNNER_TEMP/m1-logs.tar.gz"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: m1-${{ matrix.job }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/m1-logs.tar.gz
+
+  m1-report:
+    if: always() && github.repository != 'dotnet/runtime'
+    needs: m1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: m1-*
+          path: ${{ runner.temp }}/m1
+
+      - name: Compare builds
+        run: eng/armv6/m1/report.sh "$RUNNER_TEMP/m1" >> "$GITHUB_STEP_SUMMARY"
