@@ -43,6 +43,10 @@ static const struct test {
     { "new-array", test_new_array },
     { "new-ptr-array", test_new_ptr_array },
     { "new-array-align8", test_new_array_align8 },
+    { "dispatch-resolve", test_dispatch_resolve },
+    { "interface-dispatch", test_interface_dispatch },
+    { "interface-dispatch-miss", test_interface_dispatch_miss },
+    { "dispatch-null", test_dispatch_null },
 };
 
 static unsigned checks, failures;
@@ -193,10 +197,15 @@ void test_isa_state(void)
         { "RhpNewArrayFast", RhpNewArrayFast },
         { "RhpNewPtrArrayFast", RhpNewPtrArrayFast },
         { "RhpNewArrayFastAlign8", RhpNewArrayFastAlign8 },
+        { "RhpInterfaceDispatch", RhpInterfaceDispatch },
+        { "RhpDispatchResolve", RhpDispatchResolve },
     };
     static const struct { const char *name; const char *label; } labels[] = {
         { "RhpAssignRefAVLocation", RhpAssignRefAVLocation },
         { "RhpCheckedAssignRefAVLocation", RhpCheckedAssignRefAVLocation },
+        { "RhpInterfaceDispatchAVLocation", RhpInterfaceDispatchAVLocation },
+        { "RhpDispatchResolveAVLocation", RhpDispatchResolveAVLocation },
+        { "ReturnFromInterfaceDispatchSlow", ReturnFromInterfaceDispatchSlow },
     };
     for (size_t i = 0; i < sizeof(entries) / sizeof(entries[0]); i++)
         check_eq((uintptr_t)entries[i].fn & 1, THUMB_BIT, "%s: Thumb bit", entries[i].name);

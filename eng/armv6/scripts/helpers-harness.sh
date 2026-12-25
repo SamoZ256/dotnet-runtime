@@ -29,7 +29,7 @@ mkdir -p "$out/members"
 
 # ARM implements RhpPInvokeReturn in C++, so thread.cpp.o is linked too. It is compiled
 # with -ffunction-sections: --gc-sections keeps RhpPInvokeReturn and drops the rest.
-members=(WriteBarriers.S.o MiscStubs.S.o PInvoke.S.o AllocFast.S.o thread.cpp.o)
+members=(WriteBarriers.S.o MiscStubs.S.o PInvoke.S.o AllocFast.S.o DispatchResolve.S.o thread.cpp.o)
 listing="$(llvm-ar t "$archive")" || die "Cannot read $archive"
 for member in "${members[@]}"; do
   [[ "$(grep -cFx "$member" <<<"$listing")" -eq 1 ]] || die "$archive must contain exactly one $member"

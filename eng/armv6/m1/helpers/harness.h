@@ -107,8 +107,13 @@ void RhNewString(void);
 void RhpNewArrayFast(void);
 void RhpNewPtrArrayFast(void);
 void RhpNewArrayFastAlign8(void);
+void RhpInterfaceDispatch(void);
+void RhpDispatchResolve(void);
 extern const char RhpAssignRefAVLocation[];
 extern const char RhpCheckedAssignRefAVLocation[];
+extern const char RhpInterfaceDispatchAVLocation[];
+extern const char RhpDispatchResolveAVLocation[];
+extern const char ReturnFromInterfaceDispatchSlow[];
 
 // Prepares a call of fn with the given argument registers and distinct values in r4-r11.
 void call_init(struct call *c, void (*fn)(void), uintptr_t r0, uintptr_t r1, uintptr_t r2, uintptr_t r3);
@@ -163,6 +168,10 @@ void test_new_string(void);
 void test_new_array(void);
 void test_new_ptr_array(void);
 void test_new_array_align8(void);
+void test_dispatch_resolve(void);
+void test_interface_dispatch(void);
+void test_interface_dispatch_miss(void);
+void test_dispatch_null(void);
 
 #endif // __ASSEMBLER__
 #endif // HARNESS_H
