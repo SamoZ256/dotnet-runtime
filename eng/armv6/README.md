@@ -30,12 +30,60 @@ the Linux build never mixes with a host build of the same checkout. Set
 | Name | Contents |
 |---|---|
 | `armv7` | The `linux-arm` rootfs of the build image used by upstream CI (Ubuntu 22.04). |
-| `armv6` | Raspberry Pi OS Lite (Legacy, 32-bit) Bookworm, the oldest ARMv6 userspace with the glibc 2.34 time64 interfaces ARM32 .NET requires. |
-| `armv6-trixie` | Raspberry Pi OS Lite (32-bit) Trixie. |
+| `armv6` | The ARMv6 build sysroot (below), based on Raspberry Pi OS Lite (Legacy, 32-bit) Bookworm, the oldest ARMv6 userspace with the glibc 2.34 time64 interfaces ARM32 .NET requires. |
+| `armv6-trixie` | Raspberry Pi OS Lite (32-bit) Trixie, as installed. |
 
 `scripts/import-sysroot.sh` imports other tar archives or disk images without mounting
 them. ARMv6 sysroots are rejected if their startup objects or libgcc are tagged for a
-newer architecture.
+newer architecture, and the build sysroot also if a development file is missing or a
+`-dev` package does not have the version of its library.
+
+## ARMv6 build sysroot
+
+The image has no development files for OpenSSL, ICU, GSSAPI and LTTng, which the native
+build requires. The build sysroot is therefore a build artifact: a recipe in
+`sysroot/` and a published copy pinned by digest. Raspbian keeps only the newest version
+of each package, so the recipe can no longer be rebuilt after the next Bookworm update of
+a locked package; the published copy stays valid.
+
+`scripts/build-sysroot.sh OUTDIR` writes `sysroot.tar.gz`, the sysroot under
+`crossrootfs/armv6`, and `sysroot.manifest`. Its inputs:
+
+- `bookworm.image`: the image URL and SHA-256 (the image's signature is also checked
+  against the Raspberry Pi Downloads key) and the pin of the published copy.
+- `bookworm.packages`: the image packages that are kept, with exactly the files their
+  dpkg file lists name: libc, the GCC 12 libraries and headers, the kernel headers, the
+  libraries the `-dev` packages need, and the archive keyrings.
+- `bookworm-dev.lock`: the `-dev` packages added on top, each pinned by SHA-256.
+
+The same inputs give a byte-identical tarball on every host. To update the inputs after
+an image bump, extract the image and resolve the packages again:
+
+```bash
+eng/armv6/dev.sh run /kit/scripts/build-sysroot.sh --extract-image /work/image-root
+eng/armv6/dev.sh run /work/runtime/eng/armv6/scripts/resolve-dev-debs.py --packages /work/image-root
+```
+
+`resolve-dev-debs.py` verifies the InRelease files of both archives with the keyrings in
+the image and checks the signing keys' fingerprints. It resolves the `-dev` packages
+against the image's dpkg status, so their versions equal those of the installed
+libraries, and rewrites the lock and the package list. Review both diffs.
+
+The `ARMv6 sysroot` workflow (`.github/workflows/armv6-sysroot.yml`, started by hand)
+builds the recipe on x64 and arm64 and requires identical tarballs. It then downloads the
+Debian sources of every package in the sysroot (`scripts/fetch-sources.py`) and pushes
+two artifacts to the repository named in `bookworm.image`:
+`bookworm-<image date>-<hash of the lock and package list>`, whose only layer is the
+tarball, and the same tag with `-sources`, holding the sources, copyright files and
+manifests. Set `SYSROOT_LAYER` in `bookworm.image` to the layer digest from the run's
+summary; `fetch-sysroot.sh armv6` then downloads that layer instead of running the
+recipe. A new GHCR package is private until its visibility is changed once in the
+package settings.
+
+The kit does not use `eng/common/cross/build-rootfs.sh`: it no longer has an armv6
+target, it needs root, chroot and binfmt (or Python modules the dev image lacks), it
+installs the newest version of each package from a single mirror without pinning, and
+it would produce the Raspbian userland rather than that of Raspberry Pi OS.
 
 ## Running ARM32 executables
 
