@@ -71,12 +71,14 @@ BUILD_ARCH=arm64 "$KIT/dev.sh" image
 grep -Fxq linux/arm64 "$DOCKER_ARGS"
 BUILD_ARCH=amd64 "$KIT/dev.sh" image
 grep -Fxq linux/amd64 "$DOCKER_ARGS"
-# Guard against pretending ARMv6 build is implemented, even with repo present.
+# An armv6 build is limited to the native runtime subsets and needs the ARMv6 build sysroot.
 git init -q "$ARMV6_WORK/runtime"
 touch "$ARMV6_WORK/runtime/build.sh"
 chmod +x "$ARMV6_WORK/runtime/build.sh"
+if "$KIT/scripts/build-runtime.sh" armv6 clr.jit > "$tmp/guard" 2>&1; then exit 1; fi
+grep -Fq 'take no extra arguments' "$tmp/guard"
 if "$KIT/scripts/build-runtime.sh" armv6 > "$tmp/guard" 2>&1; then exit 1; fi
-grep -Fq 'ARMv6 backend not implemented' "$tmp/guard"
+grep -Fq 'Missing development headers' "$tmp/guard"
 # Absolute symlinks and links into the --root prefix are made relative; a link out of the
 # sysroot is rejected.
 root="$tmp/rootfs"
@@ -129,4 +131,4 @@ printf 'Package: libfoo-dev\nVersion: 1.0\n' > "$tmp/control"
 if "$KIT/scripts/sysroot-tree.py" overlay "$root" "$tmp/deb" "$tmp/control" 2>/dev/null; then
   echo 'ERROR: a package replaced installed files'; exit 1
 fi
-echo 'PASS mock doctor, QEMU and ISA check statuses, host platform selection, unimplemented-port guard, sysroot symlinks, -dev resolution and packages'
+echo 'PASS mock doctor, QEMU and ISA check statuses, host platform selection, armv6 build guard, sysroot symlinks, -dev resolution and packages'
