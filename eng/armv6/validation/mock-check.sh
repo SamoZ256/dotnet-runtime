@@ -89,4 +89,34 @@ ln -s /crossrootfs/arm/usr/lib/libz.so.1 "$root/usr/lib/libz-prefix.so"
 [[ "$(readlink "$root/usr/lib/libz.so")" == ../../lib/libz.so.1 && -f "$root/usr/lib/libz-prefix.so" ]]
 ln -s ../../../libz.so.1 "$root/usr/lib/libz-escape.so"
 if "$KIT/scripts/fix-symlinks.py" "$root" > /dev/null 2>&1; then echo 'ERROR: accepted a symlink out of the sysroot'; exit 1; fi
-echo 'PASS mock doctor, QEMU and ISA check statuses, host platform selection, unimplemented-port guard, sysroot symlinks'
+# A -dev package must match the library version installed in the image; the library is
+# never taken from an archive instead.
+python3 -I -B - "$KIT/scripts/resolve-dev-debs.py" <<'PY'
+import contextlib
+import importlib.util
+import io
+import sys
+spec = importlib.util.spec_from_file_location("resolve", sys.argv[1])
+resolve = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(resolve)
+installed = resolve.Installed({"libfoo1": ({"Package": "libfoo1", "Version": "1.0"}, "")})
+def candidate(name, version, depends=""):
+    return {"Package": name, "Version": version, "Depends": depends, "archive": "mock"}
+available = {"libfoo-dev": [candidate("libfoo-dev", "1.1", "libfoo1 (= 1.1)"),
+                            candidate("libfoo-dev", "1.0", "libfoo1 (= 1.0)")],
+             "libfoo1": [candidate("libfoo1", "1.1"), candidate("libfoo1", "1.0")]}
+chosen = {n: c["Version"] for n, c in resolve.Resolver(installed, available).resolve(["libfoo-dev"]).items()}
+if chosen != {"libfoo-dev": "1.0"}:
+    sys.exit(f"ERROR: resolved {chosen} against libfoo1 1.0")
+del available["libfoo-dev"][1]
+stderr = io.StringIO()
+try:
+    with contextlib.redirect_stderr(stderr):
+        resolve.Resolver(installed, available).resolve(["libfoo-dev"])
+except SystemExit as e:
+    if e.code != 2 or "libfoo-dev 1.1 (mock): libfoo1 (= 1.1) [image: 1.0]" not in stderr.getvalue():
+        sys.exit(f"ERROR: unexpected resolver failure {e.code}:\n{stderr.getvalue()}")
+else:
+    sys.exit("ERROR: resolved libfoo-dev 1.1 against libfoo1 1.0")
+PY
+echo 'PASS mock doctor, QEMU and ISA check statuses, host platform selection, unimplemented-port guard, sysroot symlinks, -dev resolution'
