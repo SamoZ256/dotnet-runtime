@@ -5,7 +5,9 @@
 #include <unixasmmacros.inc>
 
 .syntax unified
+#ifndef HOST_ARMV6
 .thumb
+#endif
 
 //
 // RhpPInvoke
