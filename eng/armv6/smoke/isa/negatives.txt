@@ -1,0 +1,73 @@
+# A32 instructions that ARM1176 does not implement. isa-selftest.sh assembles each line
+# on its own with every extension enabled and removes the build attributes, so that only
+# the instruction can be flagged. The first column is the kind of violation reported
+# when LLVM decodes for ARM1176 ('undecodable' if it rejects the encoding), the second
+# the kind reported when it decodes every extension, which leaves the explicit rules
+# ('undecodable' where it rejects the encoding too or finds it UNPREDICTABLE). Encodings
+# that clang does not assemble for ARMv8.6 are given with .inst.
+undecodable armv7 movwne r0, #0x1234
+undecodable armv7 movteq r0, #0x1234
+undecodable armv7 ubfxne r0, r1, #4, #8
+undecodable armv7 sdivne r0, r1, r2
+undecodable armv7 bfine r0, r1, #4, #8
+undecodable armv7 mlsne r0, r1, r2, r3
+undecodable armv7 dmb ish
+undecodable armv7 pldw [r0]
+undecodable armv7 crc32b r0, r1, r2
+undecodable armv7 ldaex r0, [r1]
+undecodable armv7 msr SP_hyp, r7
+undecodable armv7 mrs r0, r8_usr
+undecodable armv7 hvc #1
+undecodable vfpv3 vmovne.f64 d0, #1.0
+undecodable vfpv3 vmov.f32 s0, #1.0
+undecodable vfpv3 vmov.f64 d16, d0
+undecodable vfpv3 vstmia r0, {d16-d31}
+undecodable vfpv3 vfma.f32 s0, s1, s2
+undecodable vfpv3 vcvtb.f32.f16 s0, s1
+undecodable vfpv3 vrintz.f64 d0, d1
+undecodable vfpv3 vseleq.f64 d0, d1, d2
+undecodable vfpv3 vmaxnm.f64 d0, d1, d2
+undecodable vfpv3 vcvta.s32.f64 s0, d1
+undecodable neon vadd.f32 d0, d1, d2
+undecodable neon veor d0, d1, d2
+undecodable neon vorr d0, d1, d2
+undecodable neon vmov d0, d1
+undecodable neon vand q0, q1, q2
+undecodable neon vmov.i32 d0, #0
+undecodable neon vdup.32 d0, r0
+undecodable neon vext.8 d0, d1, d2, #1
+undecodable neon vswp d0, d1
+undecodable neon vcvt.f32.u32 d0, d0
+undecodable neon vcvt.f32.s32 d0, d0, #16
+undecodable neon vld1.8 {d0}, [r0]
+undecodable neon aese.8 q0, q1
+undecodable neon sha1h.32 q0, q1
+armv7 armv7 ldrht r0, [r1], #2
+armv7 armv7 strht r0, [r1], #2
+armv7 armv7 ldrsbt r0, [r1], #1
+armv7 armv7 ldrshtne r0, [r1], #2
+armv7 armv7 sevl
+armv7 armv7 dbg #1
+armv7 armv7 csdb
+vfpv3 vfpv3 vcvt.f32.s32 s0, s0, #16
+vfpv3 vfpv3 vcvtne.f64.s16 d0, d0, #4
+undecodable armv7 ssbb
+undecodable armv7 pssbb
+undecodable armv7 sb
+undecodable vfpv3 vmrs r0, mvfr2
+undecodable neon vabs.s32 d0, d1
+undecodable neon vqadd.u32 d0, d1, d2
+undecodable neon vqadd.s64 d0, d1, d2
+coprocessor neon vsdot.s8 d0, d1, d2
+coprocessor neon vsdot.s8 d0, d1, d2[0]
+coprocessor neon vcmla.f32 d0, d1, d2, #90
+coprocessor neon vsmmla.s8 q0, q1, q2
+coprocessor neon .inst 0xfc200891 @ vfmal.f16 d0, s1, s2
+coprocessor coprocessor mrrc p15, 1, r0, r1, c14
+coprocessor undecodable .inst 0xececa102 @ stcl p1, c10, [r12], #8 (iWMMXt)
+coprocessor undecodable .inst 0xfe070fba @ mcr2 p15, 0, r0, c7, c10, 5
+coprocessor undecodable .inst 0xee000e00 @ cdp p14, 0, c0, c0, c0, 0
+coprocessor undecodable ldc p15, c0, [r0]
+undecodable undecodable .inst 0xe8b00003 @ ldm r0!, {r0, r1}
+undecodable undecodable .inst 0x000a58d9 @ ldrdeq r5, r6, [r10], -r9 with should-be-zero bits set
+undecodable undecodable .inst 0x000043d6 @ ldrdeq r4, r5, [r0], -r6 with should-be-zero bits set, which LLVM accepts

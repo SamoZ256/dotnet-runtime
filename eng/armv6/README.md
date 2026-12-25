@@ -64,7 +64,7 @@ stripped ones are only checked with their `.dbg` file, which has the mapping sym
 known exceptions are listed with their reasons in `isa-allowlist.json` (`--allowlist`).
 Entries name their input files, so a linked executable that contains one of these
 functions needs entries of its own; an entry that does not match exactly fails the
-check.
+check. `scripts/isa-selftest.sh` checks the gate against the fixtures in `smoke/isa/`.
 
 ## Baseline (M0)
 
