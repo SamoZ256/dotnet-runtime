@@ -66,6 +66,30 @@ Entries name their input files, so a linked executable that contains one of thes
 functions needs entries of its own; an entry that does not match exactly fails the
 check. `scripts/isa-selftest.sh` checks the gate against the fixtures in `smoke/isa/`.
 
+## Toolchain qualification
+
+`scripts/armv6-cc [--c++] ARGS...` runs clang against the armv6 sysroot (or `ROOTFS_DIR`)
+with the target, sysroot and code generation flags of the runtime's armv6 build.
+`scripts/toolchain-check.sh ROW...|all` builds the programs in `smoke/toolchain/` with it,
+checks every object and linked file with the ISA gate, runs every executable on `arm1176`
+and writes its results to `/work/toolchain/<host>/<row>/`:
+
+| Row | Checks |
+|---|---|
+| `link` | C and C++ as PIE and `-static`, C++ also with static libstdc++ and libgcc. `-static-pie` is unsupported: glibc has no static PIE support for 32-bit ARM, so there is no `rcrt1.o`. |
+| `tls` | Local-exec, initial-exec, general-dynamic and `dlopen`'d TLS in 4 threads, without TLS descriptors. |
+| `eh` | C++ exceptions across a shared library both ways, a C frame and threads, and from libstdc++; dynamic and static. |
+| `atomics` | 1 to 8-byte atomics are inline; 3 and 16-byte ones need `-latomic`; a 4-thread stress test. |
+| `barriers` | Fences are the CP15 barrier, never `dmb`, `dsb` or `isb`. |
+| `abi` | 16 AAPCS-VFP checks across a library built at `-O0` and `-O2`, and calls into glibc and libm. |
+| `time64` | 64-bit `time_t` and `off_t`, bound to the `GLIBC_2.34` functions. |
+| `isolation` | Include and library directories and link inputs stay in the sysroot; the headers of the runtime's dependencies resolve inside it or not at all. |
+| `sysroot-isa` | The sysroot's startup objects and static libraries pass the ISA gate, its shared libraries the attribute check. |
+| `negative` | The ARMv7 build of the `abi` program stops with SIGILL in `main`; the gate flags it and `smoke/{forbidden,thumb2}.S`. |
+
+In these rows, functions that a static link copies from an archive member keep that
+member's allowlist entries.
+
 ## Baseline (M0)
 
 `m0/m0.sh STEP...` runs the baseline steps (`m0/m0.sh --list`) and records each outcome
