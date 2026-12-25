@@ -83,6 +83,447 @@
       "reference": "GCC 12 libgcc/config/arm/libunwind.S, called from _Unwind_VRS_Pop and restore_non_core_regs in libgcc/config/arm/unwind-arm.c"
     },
     {
+      "file": "*libgcc.a",
+      "member": "_thumb1_case_sqi.o",
+      "function": "__gnu_thumb1_case_sqi",
+      "kind": "thumb",
+      "count": 1,
+      "justification": "Thumb-1 helper that GCC calls for switch statements in Thumb-1 code. No other link input of the sysroot contains Thumb code, and clang never calls it.",
+      "reference": "GCC 12 libgcc/config/arm/lib1funcs.S (L_thumb1_case_sqi), called from thumb1_output_casesi in gcc/config/arm/arm.cc"
+    },
+    {
+      "file": "*libgcc.a",
+      "member": "_thumb1_case_uqi.o",
+      "function": "__gnu_thumb1_case_uqi",
+      "kind": "thumb",
+      "count": 1,
+      "justification": "Thumb-1 helper that GCC calls for switch statements in Thumb-1 code. No other link input of the sysroot contains Thumb code, and clang never calls it.",
+      "reference": "GCC 12 libgcc/config/arm/lib1funcs.S (L_thumb1_case_uqi), called from thumb1_output_casesi in gcc/config/arm/arm.cc"
+    },
+    {
+      "file": "*libgcc.a",
+      "member": "_thumb1_case_shi.o",
+      "function": "__gnu_thumb1_case_shi",
+      "kind": "thumb",
+      "count": 1,
+      "justification": "Thumb-1 helper that GCC calls for switch statements in Thumb-1 code. No other link input of the sysroot contains Thumb code, and clang never calls it.",
+      "reference": "GCC 12 libgcc/config/arm/lib1funcs.S (L_thumb1_case_shi), called from thumb1_output_casesi in gcc/config/arm/arm.cc"
+    },
+    {
+      "file": "*libgcc.a",
+      "member": "_thumb1_case_uhi.o",
+      "function": "__gnu_thumb1_case_uhi",
+      "kind": "thumb",
+      "count": 1,
+      "justification": "Thumb-1 helper that GCC calls for switch statements in Thumb-1 code. No other link input of the sysroot contains Thumb code, and clang never calls it.",
+      "reference": "GCC 12 libgcc/config/arm/lib1funcs.S (L_thumb1_case_uhi), called from thumb1_output_casesi in gcc/config/arm/arm.cc"
+    },
+    {
+      "file": "*libgcc.a",
+      "member": "_thumb1_case_si.o",
+      "function": "__gnu_thumb1_case_si",
+      "kind": "thumb",
+      "count": 1,
+      "justification": "Thumb-1 helper that GCC calls for switch statements in Thumb-1 code. No other link input of the sysroot contains Thumb code, and clang never calls it.",
+      "reference": "GCC 12 libgcc/config/arm/lib1funcs.S (L_thumb1_case_si), called from thumb1_output_casesi in gcc/config/arm/arm.cc"
+    },
+    {
+      "file": "*libgcc.a",
+      "member": "_call_via_rX.o",
+      "function": "_call_via_r0",
+      "kind": "thumb",
+      "count": 1,
+      "justification": "Thumb-1 helpers _call_via_r0 to _call_via_lr, one Thumb range, for calls through a register from Thumb code for ARMv4T, which has no BLX. No other link input of the sysroot contains Thumb code, and clang never calls them.",
+      "reference": "GCC 12 libgcc/config/arm/lib1funcs.S (L_call_via_rX)"
+    },
+    {
+      "file": "*libgcc.a",
+      "member": "_interwork_call_via_rX.o",
+      "function": "_interwork_call_via_r0",
+      "kind": "thumb",
+      "count": 1,
+      "justification": "Thumb-1 entry ('bx pc') of a stub for calls through a register from Thumb code built with -mcaller-super-interworking for ARMv4T. No other link input of the sysroot contains Thumb code, and clang never calls it.",
+      "reference": "GCC 12 libgcc/config/arm/lib1funcs.S (L_interwork_call_via_rX), called from *call_reg_thumb1 in gcc/config/arm/thumb1.md"
+    },
+    {
+      "file": "*libgcc.a",
+      "member": "_interwork_call_via_rX.o",
+      "function": "_interwork_call_via_r1",
+      "kind": "thumb",
+      "count": 1,
+      "justification": "Thumb-1 entry ('bx pc') of a stub for calls through a register from Thumb code built with -mcaller-super-interworking for ARMv4T. No other link input of the sysroot contains Thumb code, and clang never calls it.",
+      "reference": "GCC 12 libgcc/config/arm/lib1funcs.S (L_interwork_call_via_rX), called from *call_reg_thumb1 in gcc/config/arm/thumb1.md"
+    },
+    {
+      "file": "*libgcc.a",
+      "member": "_interwork_call_via_rX.o",
+      "function": "_interwork_call_via_r2",
+      "kind": "thumb",
+      "count": 1,
+      "justification": "Thumb-1 entry ('bx pc') of a stub for calls through a register from Thumb code built with -mcaller-super-interworking for ARMv4T. No other link input of the sysroot contains Thumb code, and clang never calls it.",
+      "reference": "GCC 12 libgcc/config/arm/lib1funcs.S (L_interwork_call_via_rX), called from *call_reg_thumb1 in gcc/config/arm/thumb1.md"
+    },
+    {
+      "file": "*libgcc.a",
+      "member": "_interwork_call_via_rX.o",
+      "function": "_interwork_call_via_r3",
+      "kind": "thumb",
+      "count": 1,
+      "justification": "Thumb-1 entry ('bx pc') of a stub for calls through a register from Thumb code built with -mcaller-super-interworking for ARMv4T. No other link input of the sysroot contains Thumb code, and clang never calls it.",
+      "reference": "GCC 12 libgcc/config/arm/lib1funcs.S (L_interwork_call_via_rX), called from *call_reg_thumb1 in gcc/config/arm/thumb1.md"
+    },
+    {
+      "file": "*libgcc.a",
+      "member": "_interwork_call_via_rX.o",
+      "function": "_interwork_call_via_r4",
+      "kind": "thumb",
+      "count": 1,
+      "justification": "Thumb-1 entry ('bx pc') of a stub for calls through a register from Thumb code built with -mcaller-super-interworking for ARMv4T. No other link input of the sysroot contains Thumb code, and clang never calls it.",
+      "reference": "GCC 12 libgcc/config/arm/lib1funcs.S (L_interwork_call_via_rX), called from *call_reg_thumb1 in gcc/config/arm/thumb1.md"
+    },
+    {
+      "file": "*libgcc.a",
+      "member": "_interwork_call_via_rX.o",
+      "function": "_interwork_call_via_r5",
+      "kind": "thumb",
+      "count": 1,
+      "justification": "Thumb-1 entry ('bx pc') of a stub for calls through a register from Thumb code built with -mcaller-super-interworking for ARMv4T. No other link input of the sysroot contains Thumb code, and clang never calls it.",
+      "reference": "GCC 12 libgcc/config/arm/lib1funcs.S (L_interwork_call_via_rX), called from *call_reg_thumb1 in gcc/config/arm/thumb1.md"
+    },
+    {
+      "file": "*libgcc.a",
+      "member": "_interwork_call_via_rX.o",
+      "function": "_interwork_call_via_r6",
+      "kind": "thumb",
+      "count": 1,
+      "justification": "Thumb-1 entry ('bx pc') of a stub for calls through a register from Thumb code built with -mcaller-super-interworking for ARMv4T. No other link input of the sysroot contains Thumb code, and clang never calls it.",
+      "reference": "GCC 12 libgcc/config/arm/lib1funcs.S (L_interwork_call_via_rX), called from *call_reg_thumb1 in gcc/config/arm/thumb1.md"
+    },
+    {
+      "file": "*libgcc.a",
+      "member": "_interwork_call_via_rX.o",
+      "function": "_interwork_call_via_r7",
+      "kind": "thumb",
+      "count": 1,
+      "justification": "Thumb-1 entry ('bx pc') of a stub for calls through a register from Thumb code built with -mcaller-super-interworking for ARMv4T. No other link input of the sysroot contains Thumb code, and clang never calls it.",
+      "reference": "GCC 12 libgcc/config/arm/lib1funcs.S (L_interwork_call_via_rX), called from *call_reg_thumb1 in gcc/config/arm/thumb1.md"
+    },
+    {
+      "file": "*libgcc.a",
+      "member": "_interwork_call_via_rX.o",
+      "function": "_interwork_call_via_r8",
+      "kind": "thumb",
+      "count": 1,
+      "justification": "Thumb-1 entry ('bx pc') of a stub for calls through a register from Thumb code built with -mcaller-super-interworking for ARMv4T. No other link input of the sysroot contains Thumb code, and clang never calls it.",
+      "reference": "GCC 12 libgcc/config/arm/lib1funcs.S (L_interwork_call_via_rX), called from *call_reg_thumb1 in gcc/config/arm/thumb1.md"
+    },
+    {
+      "file": "*libgcc.a",
+      "member": "_interwork_call_via_rX.o",
+      "function": "_interwork_call_via_r9",
+      "kind": "thumb",
+      "count": 1,
+      "justification": "Thumb-1 entry ('bx pc') of a stub for calls through a register from Thumb code built with -mcaller-super-interworking for ARMv4T. No other link input of the sysroot contains Thumb code, and clang never calls it.",
+      "reference": "GCC 12 libgcc/config/arm/lib1funcs.S (L_interwork_call_via_rX), called from *call_reg_thumb1 in gcc/config/arm/thumb1.md"
+    },
+    {
+      "file": "*libgcc.a",
+      "member": "_interwork_call_via_rX.o",
+      "function": "_interwork_call_via_sl",
+      "kind": "thumb",
+      "count": 1,
+      "justification": "Thumb-1 entry ('bx pc') of a stub for calls through a register from Thumb code built with -mcaller-super-interworking for ARMv4T. No other link input of the sysroot contains Thumb code, and clang never calls it.",
+      "reference": "GCC 12 libgcc/config/arm/lib1funcs.S (L_interwork_call_via_rX), called from *call_reg_thumb1 in gcc/config/arm/thumb1.md"
+    },
+    {
+      "file": "*libgcc.a",
+      "member": "_interwork_call_via_rX.o",
+      "function": "_interwork_call_via_fp",
+      "kind": "thumb",
+      "count": 1,
+      "justification": "Thumb-1 entry ('bx pc') of a stub for calls through a register from Thumb code built with -mcaller-super-interworking for ARMv4T. No other link input of the sysroot contains Thumb code, and clang never calls it.",
+      "reference": "GCC 12 libgcc/config/arm/lib1funcs.S (L_interwork_call_via_rX), called from *call_reg_thumb1 in gcc/config/arm/thumb1.md"
+    },
+    {
+      "file": "*libgcc.a",
+      "member": "_interwork_call_via_rX.o",
+      "function": "_interwork_call_via_ip",
+      "kind": "thumb",
+      "count": 1,
+      "justification": "Thumb-1 entry ('bx pc') of a stub for calls through a register from Thumb code built with -mcaller-super-interworking for ARMv4T. No other link input of the sysroot contains Thumb code, and clang never calls it.",
+      "reference": "GCC 12 libgcc/config/arm/lib1funcs.S (L_interwork_call_via_rX), called from *call_reg_thumb1 in gcc/config/arm/thumb1.md"
+    },
+    {
+      "file": "*libgcc.a",
+      "member": "_interwork_call_via_rX.o",
+      "function": "_interwork_call_via_sp",
+      "kind": "thumb",
+      "count": 1,
+      "justification": "Thumb-1 entry ('bx pc') of a stub for calls through a register from Thumb code built with -mcaller-super-interworking for ARMv4T. No other link input of the sysroot contains Thumb code, and clang never calls it.",
+      "reference": "GCC 12 libgcc/config/arm/lib1funcs.S (L_interwork_call_via_rX), called from *call_reg_thumb1 in gcc/config/arm/thumb1.md"
+    },
+    {
+      "file": "*libgcc.a",
+      "member": "_interwork_call_via_rX.o",
+      "function": "_interwork_call_via_lr",
+      "kind": "thumb",
+      "count": 1,
+      "justification": "Thumb-1 entry ('bx pc') of a stub for calls through a register from Thumb code built with -mcaller-super-interworking for ARMv4T. No other link input of the sysroot contains Thumb code, and clang never calls it.",
+      "reference": "GCC 12 libgcc/config/arm/lib1funcs.S (L_interwork_call_via_rX), called from *call_reg_thumb1 in gcc/config/arm/thumb1.md"
+    },
+    {
+      "file": "*libgcc.a",
+      "member": "_interwork_call_via_rX.o",
+      "function": "_interwork_r7_call_via_r0",
+      "kind": "thumb",
+      "count": 1,
+      "justification": "Thumb-1 entry ('bx pc') of a stub for calls through a register from Thumb code built with -mcaller-super-interworking for ARMv4T. No other link input of the sysroot contains Thumb code, and clang never calls it.",
+      "reference": "GCC 12 libgcc/config/arm/lib1funcs.S (L_interwork_call_via_rX), called from *call_reg_thumb1 in gcc/config/arm/thumb1.md"
+    },
+    {
+      "file": "*libgcc.a",
+      "member": "_interwork_call_via_rX.o",
+      "function": "_interwork_r7_call_via_r1",
+      "kind": "thumb",
+      "count": 1,
+      "justification": "Thumb-1 entry ('bx pc') of a stub for calls through a register from Thumb code built with -mcaller-super-interworking for ARMv4T. No other link input of the sysroot contains Thumb code, and clang never calls it.",
+      "reference": "GCC 12 libgcc/config/arm/lib1funcs.S (L_interwork_call_via_rX), called from *call_reg_thumb1 in gcc/config/arm/thumb1.md"
+    },
+    {
+      "file": "*libgcc.a",
+      "member": "_interwork_call_via_rX.o",
+      "function": "_interwork_r7_call_via_r2",
+      "kind": "thumb",
+      "count": 1,
+      "justification": "Thumb-1 entry ('bx pc') of a stub for calls through a register from Thumb code built with -mcaller-super-interworking for ARMv4T. No other link input of the sysroot contains Thumb code, and clang never calls it.",
+      "reference": "GCC 12 libgcc/config/arm/lib1funcs.S (L_interwork_call_via_rX), called from *call_reg_thumb1 in gcc/config/arm/thumb1.md"
+    },
+    {
+      "file": "*libgcc.a",
+      "member": "_interwork_call_via_rX.o",
+      "function": "_interwork_r7_call_via_r3",
+      "kind": "thumb",
+      "count": 1,
+      "justification": "Thumb-1 entry ('bx pc') of a stub for calls through a register from Thumb code built with -mcaller-super-interworking for ARMv4T. No other link input of the sysroot contains Thumb code, and clang never calls it.",
+      "reference": "GCC 12 libgcc/config/arm/lib1funcs.S (L_interwork_call_via_rX), called from *call_reg_thumb1 in gcc/config/arm/thumb1.md"
+    },
+    {
+      "file": "*libgcc.a",
+      "member": "_interwork_call_via_rX.o",
+      "function": "_interwork_r7_call_via_r4",
+      "kind": "thumb",
+      "count": 1,
+      "justification": "Thumb-1 entry ('bx pc') of a stub for calls through a register from Thumb code built with -mcaller-super-interworking for ARMv4T. No other link input of the sysroot contains Thumb code, and clang never calls it.",
+      "reference": "GCC 12 libgcc/config/arm/lib1funcs.S (L_interwork_call_via_rX), called from *call_reg_thumb1 in gcc/config/arm/thumb1.md"
+    },
+    {
+      "file": "*libgcc.a",
+      "member": "_interwork_call_via_rX.o",
+      "function": "_interwork_r7_call_via_r5",
+      "kind": "thumb",
+      "count": 1,
+      "justification": "Thumb-1 entry ('bx pc') of a stub for calls through a register from Thumb code built with -mcaller-super-interworking for ARMv4T. No other link input of the sysroot contains Thumb code, and clang never calls it.",
+      "reference": "GCC 12 libgcc/config/arm/lib1funcs.S (L_interwork_call_via_rX), called from *call_reg_thumb1 in gcc/config/arm/thumb1.md"
+    },
+    {
+      "file": "*libgcc.a",
+      "member": "_interwork_call_via_rX.o",
+      "function": "_interwork_r7_call_via_r6",
+      "kind": "thumb",
+      "count": 1,
+      "justification": "Thumb-1 entry ('bx pc') of a stub for calls through a register from Thumb code built with -mcaller-super-interworking for ARMv4T. No other link input of the sysroot contains Thumb code, and clang never calls it.",
+      "reference": "GCC 12 libgcc/config/arm/lib1funcs.S (L_interwork_call_via_rX), called from *call_reg_thumb1 in gcc/config/arm/thumb1.md"
+    },
+    {
+      "file": "*libgcc.a",
+      "member": "_interwork_call_via_rX.o",
+      "function": "_interwork_r7_call_via_r7",
+      "kind": "thumb",
+      "count": 1,
+      "justification": "Thumb-1 entry ('bx pc') of a stub for calls through a register from Thumb code built with -mcaller-super-interworking for ARMv4T. No other link input of the sysroot contains Thumb code, and clang never calls it.",
+      "reference": "GCC 12 libgcc/config/arm/lib1funcs.S (L_interwork_call_via_rX), called from *call_reg_thumb1 in gcc/config/arm/thumb1.md"
+    },
+    {
+      "file": "*libgcc.a",
+      "member": "_interwork_call_via_rX.o",
+      "function": "_interwork_r7_call_via_r8",
+      "kind": "thumb",
+      "count": 1,
+      "justification": "Thumb-1 entry ('bx pc') of a stub for calls through a register from Thumb code built with -mcaller-super-interworking for ARMv4T. No other link input of the sysroot contains Thumb code, and clang never calls it.",
+      "reference": "GCC 12 libgcc/config/arm/lib1funcs.S (L_interwork_call_via_rX), called from *call_reg_thumb1 in gcc/config/arm/thumb1.md"
+    },
+    {
+      "file": "*libgcc.a",
+      "member": "_interwork_call_via_rX.o",
+      "function": "_interwork_r7_call_via_r9",
+      "kind": "thumb",
+      "count": 1,
+      "justification": "Thumb-1 entry ('bx pc') of a stub for calls through a register from Thumb code built with -mcaller-super-interworking for ARMv4T. No other link input of the sysroot contains Thumb code, and clang never calls it.",
+      "reference": "GCC 12 libgcc/config/arm/lib1funcs.S (L_interwork_call_via_rX), called from *call_reg_thumb1 in gcc/config/arm/thumb1.md"
+    },
+    {
+      "file": "*libgcc.a",
+      "member": "_interwork_call_via_rX.o",
+      "function": "_interwork_r7_call_via_sl",
+      "kind": "thumb",
+      "count": 1,
+      "justification": "Thumb-1 entry ('bx pc') of a stub for calls through a register from Thumb code built with -mcaller-super-interworking for ARMv4T. No other link input of the sysroot contains Thumb code, and clang never calls it.",
+      "reference": "GCC 12 libgcc/config/arm/lib1funcs.S (L_interwork_call_via_rX), called from *call_reg_thumb1 in gcc/config/arm/thumb1.md"
+    },
+    {
+      "file": "*libgcc.a",
+      "member": "_interwork_call_via_rX.o",
+      "function": "_interwork_r7_call_via_fp",
+      "kind": "thumb",
+      "count": 1,
+      "justification": "Thumb-1 entry ('bx pc') of a stub for calls through a register from Thumb code built with -mcaller-super-interworking for ARMv4T. No other link input of the sysroot contains Thumb code, and clang never calls it.",
+      "reference": "GCC 12 libgcc/config/arm/lib1funcs.S (L_interwork_call_via_rX), called from *call_reg_thumb1 in gcc/config/arm/thumb1.md"
+    },
+    {
+      "file": "*libgcc.a",
+      "member": "_interwork_call_via_rX.o",
+      "function": "_interwork_r7_call_via_ip",
+      "kind": "thumb",
+      "count": 1,
+      "justification": "Thumb-1 entry ('bx pc') of a stub for calls through a register from Thumb code built with -mcaller-super-interworking for ARMv4T. No other link input of the sysroot contains Thumb code, and clang never calls it.",
+      "reference": "GCC 12 libgcc/config/arm/lib1funcs.S (L_interwork_call_via_rX), called from *call_reg_thumb1 in gcc/config/arm/thumb1.md"
+    },
+    {
+      "file": "*libgcc.a",
+      "member": "_interwork_call_via_rX.o",
+      "function": "_interwork_r7_call_via_sp",
+      "kind": "thumb",
+      "count": 1,
+      "justification": "Thumb-1 entry ('bx pc') of a stub for calls through a register from Thumb code built with -mcaller-super-interworking for ARMv4T. No other link input of the sysroot contains Thumb code, and clang never calls it.",
+      "reference": "GCC 12 libgcc/config/arm/lib1funcs.S (L_interwork_call_via_rX), called from *call_reg_thumb1 in gcc/config/arm/thumb1.md"
+    },
+    {
+      "file": "*libgcc.a",
+      "member": "_interwork_call_via_rX.o",
+      "function": "_interwork_r11_call_via_r0",
+      "kind": "thumb",
+      "count": 1,
+      "justification": "Thumb-1 entry ('bx pc') of a stub for calls through a register from Thumb code built with -mcaller-super-interworking for ARMv4T. No other link input of the sysroot contains Thumb code, and clang never calls it.",
+      "reference": "GCC 12 libgcc/config/arm/lib1funcs.S (L_interwork_call_via_rX), called from *call_reg_thumb1 in gcc/config/arm/thumb1.md"
+    },
+    {
+      "file": "*libgcc.a",
+      "member": "_interwork_call_via_rX.o",
+      "function": "_interwork_r11_call_via_r1",
+      "kind": "thumb",
+      "count": 1,
+      "justification": "Thumb-1 entry ('bx pc') of a stub for calls through a register from Thumb code built with -mcaller-super-interworking for ARMv4T. No other link input of the sysroot contains Thumb code, and clang never calls it.",
+      "reference": "GCC 12 libgcc/config/arm/lib1funcs.S (L_interwork_call_via_rX), called from *call_reg_thumb1 in gcc/config/arm/thumb1.md"
+    },
+    {
+      "file": "*libgcc.a",
+      "member": "_interwork_call_via_rX.o",
+      "function": "_interwork_r11_call_via_r2",
+      "kind": "thumb",
+      "count": 1,
+      "justification": "Thumb-1 entry ('bx pc') of a stub for calls through a register from Thumb code built with -mcaller-super-interworking for ARMv4T. No other link input of the sysroot contains Thumb code, and clang never calls it.",
+      "reference": "GCC 12 libgcc/config/arm/lib1funcs.S (L_interwork_call_via_rX), called from *call_reg_thumb1 in gcc/config/arm/thumb1.md"
+    },
+    {
+      "file": "*libgcc.a",
+      "member": "_interwork_call_via_rX.o",
+      "function": "_interwork_r11_call_via_r3",
+      "kind": "thumb",
+      "count": 1,
+      "justification": "Thumb-1 entry ('bx pc') of a stub for calls through a register from Thumb code built with -mcaller-super-interworking for ARMv4T. No other link input of the sysroot contains Thumb code, and clang never calls it.",
+      "reference": "GCC 12 libgcc/config/arm/lib1funcs.S (L_interwork_call_via_rX), called from *call_reg_thumb1 in gcc/config/arm/thumb1.md"
+    },
+    {
+      "file": "*libgcc.a",
+      "member": "_interwork_call_via_rX.o",
+      "function": "_interwork_r11_call_via_r4",
+      "kind": "thumb",
+      "count": 1,
+      "justification": "Thumb-1 entry ('bx pc') of a stub for calls through a register from Thumb code built with -mcaller-super-interworking for ARMv4T. No other link input of the sysroot contains Thumb code, and clang never calls it.",
+      "reference": "GCC 12 libgcc/config/arm/lib1funcs.S (L_interwork_call_via_rX), called from *call_reg_thumb1 in gcc/config/arm/thumb1.md"
+    },
+    {
+      "file": "*libgcc.a",
+      "member": "_interwork_call_via_rX.o",
+      "function": "_interwork_r11_call_via_r5",
+      "kind": "thumb",
+      "count": 1,
+      "justification": "Thumb-1 entry ('bx pc') of a stub for calls through a register from Thumb code built with -mcaller-super-interworking for ARMv4T. No other link input of the sysroot contains Thumb code, and clang never calls it.",
+      "reference": "GCC 12 libgcc/config/arm/lib1funcs.S (L_interwork_call_via_rX), called from *call_reg_thumb1 in gcc/config/arm/thumb1.md"
+    },
+    {
+      "file": "*libgcc.a",
+      "member": "_interwork_call_via_rX.o",
+      "function": "_interwork_r11_call_via_r6",
+      "kind": "thumb",
+      "count": 1,
+      "justification": "Thumb-1 entry ('bx pc') of a stub for calls through a register from Thumb code built with -mcaller-super-interworking for ARMv4T. No other link input of the sysroot contains Thumb code, and clang never calls it.",
+      "reference": "GCC 12 libgcc/config/arm/lib1funcs.S (L_interwork_call_via_rX), called from *call_reg_thumb1 in gcc/config/arm/thumb1.md"
+    },
+    {
+      "file": "*libgcc.a",
+      "member": "_interwork_call_via_rX.o",
+      "function": "_interwork_r11_call_via_r7",
+      "kind": "thumb",
+      "count": 1,
+      "justification": "Thumb-1 entry ('bx pc') of a stub for calls through a register from Thumb code built with -mcaller-super-interworking for ARMv4T. No other link input of the sysroot contains Thumb code, and clang never calls it.",
+      "reference": "GCC 12 libgcc/config/arm/lib1funcs.S (L_interwork_call_via_rX), called from *call_reg_thumb1 in gcc/config/arm/thumb1.md"
+    },
+    {
+      "file": "*libgcc.a",
+      "member": "_interwork_call_via_rX.o",
+      "function": "_interwork_r11_call_via_r8",
+      "kind": "thumb",
+      "count": 1,
+      "justification": "Thumb-1 entry ('bx pc') of a stub for calls through a register from Thumb code built with -mcaller-super-interworking for ARMv4T. No other link input of the sysroot contains Thumb code, and clang never calls it.",
+      "reference": "GCC 12 libgcc/config/arm/lib1funcs.S (L_interwork_call_via_rX), called from *call_reg_thumb1 in gcc/config/arm/thumb1.md"
+    },
+    {
+      "file": "*libgcc.a",
+      "member": "_interwork_call_via_rX.o",
+      "function": "_interwork_r11_call_via_r9",
+      "kind": "thumb",
+      "count": 1,
+      "justification": "Thumb-1 entry ('bx pc') of a stub for calls through a register from Thumb code built with -mcaller-super-interworking for ARMv4T. No other link input of the sysroot contains Thumb code, and clang never calls it.",
+      "reference": "GCC 12 libgcc/config/arm/lib1funcs.S (L_interwork_call_via_rX), called from *call_reg_thumb1 in gcc/config/arm/thumb1.md"
+    },
+    {
+      "file": "*libgcc.a",
+      "member": "_interwork_call_via_rX.o",
+      "function": "_interwork_r11_call_via_sl",
+      "kind": "thumb",
+      "count": 1,
+      "justification": "Thumb-1 entry ('bx pc') of a stub for calls through a register from Thumb code built with -mcaller-super-interworking for ARMv4T. No other link input of the sysroot contains Thumb code, and clang never calls it.",
+      "reference": "GCC 12 libgcc/config/arm/lib1funcs.S (L_interwork_call_via_rX), called from *call_reg_thumb1 in gcc/config/arm/thumb1.md"
+    },
+    {
+      "file": "*libgcc.a",
+      "member": "_interwork_call_via_rX.o",
+      "function": "_interwork_r11_call_via_fp",
+      "kind": "thumb",
+      "count": 1,
+      "justification": "Thumb-1 entry ('bx pc') of a stub for calls through a register from Thumb code built with -mcaller-super-interworking for ARMv4T. No other link input of the sysroot contains Thumb code, and clang never calls it.",
+      "reference": "GCC 12 libgcc/config/arm/lib1funcs.S (L_interwork_call_via_rX), called from *call_reg_thumb1 in gcc/config/arm/thumb1.md"
+    },
+    {
+      "file": "*libgcc.a",
+      "member": "_interwork_call_via_rX.o",
+      "function": "_interwork_r11_call_via_ip",
+      "kind": "thumb",
+      "count": 1,
+      "justification": "Thumb-1 entry ('bx pc') of a stub for calls through a register from Thumb code built with -mcaller-super-interworking for ARMv4T. No other link input of the sysroot contains Thumb code, and clang never calls it.",
+      "reference": "GCC 12 libgcc/config/arm/lib1funcs.S (L_interwork_call_via_rX), called from *call_reg_thumb1 in gcc/config/arm/thumb1.md"
+    },
+    {
+      "file": "*libgcc.a",
+      "member": "_interwork_call_via_rX.o",
+      "function": "_interwork_r11_call_via_sp",
+      "kind": "thumb",
+      "count": 1,
+      "justification": "Thumb-1 entry ('bx pc') of a stub for calls through a register from Thumb code built with -mcaller-super-interworking for ARMv4T. No other link input of the sysroot contains Thumb code, and clang never calls it.",
+      "reference": "GCC 12 libgcc/config/arm/lib1funcs.S (L_interwork_call_via_rX), called from *call_reg_thumb1 in gcc/config/arm/thumb1.md"
+    },
+    {
       "file": "*libc.a",
       "member": "setjmp.o",
       "function": "__sigsetjmp",
