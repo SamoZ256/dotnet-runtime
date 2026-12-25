@@ -18,7 +18,11 @@ case "$mode" in
     cmd=(./build.sh clr.aot+libs -a arm --cross -rc "$config" -lc Release /p:RunAnalyzers=false)
     ;;
   armv6)
-    die "ARMv6 backend not implemented; refusing to build ARMv7 code under an ARMv6 name"
+    # Only the native runtime can be built for armv6 until the JIT and ILC emit A32 code.
+    [[ $# -eq 0 ]] || die "armv6 builds clr.nativeaotruntime and libs.native only and take no extra arguments"
+    export ROOTFS_DIR="${ROOTFS_DIR:-$WORK/sysroots/armv6}"
+    check_rootfs "$ROOTFS_DIR" armv6
+    cmd=(./build.sh clr.nativeaotruntime+libs.native -a armv6 --cross -rc "$config" -lc Release /p:RunAnalyzers=false)
     ;;
   *) die "Unknown build mode: $mode";;
 esac
