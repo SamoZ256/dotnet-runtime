@@ -60,7 +60,7 @@ objects must not ask for more than ARMv6KZ and VFPv2 in their build attributes o
 Thumb, MOVW/MOVT or TLS descriptor relocations: a single ARMv7 object makes lld write
 MOVW/MOVT thunks. Linked files must be EABI5 hard-float without text relocations, and
 stripped ones are only checked with their `.dbg` file, which has the mapping symbols.
-`--attributes-only` is for libraries built by GCC, such as those of the sysroot. The few
+`--attributes-only` is for libraries built by GCC, such as those of the sysroot. The
 known exceptions are listed with their reasons in `isa-allowlist.json` (`--allowlist`).
 Entries name their input files, so a linked executable that contains one of these
 functions needs entries of its own; an entry that does not match exactly fails the
