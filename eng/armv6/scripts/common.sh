@@ -24,6 +24,55 @@ log_run() {
   "$@" 2>&1 | tee -a "$target"
 }
 
+# Downloads URL to FILE unless FILE already has the expected SHA256. Further arguments
+# are passed to curl.
+download() {
+  local url="$1" file="$2" sha="${3:-}"
+  shift "$(( $# < 3 ? $# : 3 ))"
+  if [[ -n "$sha" && -f "$file" ]] && echo "$sha  $file" | sha256sum --check --status; then
+    return
+  fi
+  curl -fL --retry 3 --retry-delay 5 "$@" -o "$file.part" "$url"
+  mv "$file.part" "$file"
+  [[ -z "$sha" ]] || echo "$sha  $file" | sha256sum --check --quiet || die "Checksum mismatch for $url"
+}
+
+# Downloads a Raspberry Pi OS image and its signature to FILE and FILE.sig and verifies
+# both.
+fetch_raspios_image() {
+  local url="$1" sha="$2" file="$3" keyring="$WORK/downloads/raspberrypi-downloads.gpg"
+  mkdir -p "$(dirname "$file")" "$WORK/downloads"
+  download "$url" "$file" "$sha"
+  download "$url.sig" "$file.sig"
+  # Raspberry Pi Downloads Signing Key F4AADD86C4687D69AE04543E796C114AD12B2292
+  gpg --dearmor < "$KIT/keys/raspberrypi-downloads.asc" > "$keyring"
+  gpgv --keyring "$keyring" "$file.sig" "$file"
+}
+
+# Copies PATHs (absolute files or directories) from the root file system of a disk image,
+# its first Linux partition, into DEST without mounting it. SCRATCH holds the
+# uncompressed image.
+extract_image_root() {
+  local image="$1" scratch="$2" dest="$3" start sector path
+  shift 3
+  if [[ "$image" == *.xz ]]; then
+    xz -T0 -dc "$image" > "$scratch/disk.img"
+    image="$scratch/disk.img"
+  fi
+  read -r start sector < <(sfdisk -J "$image" | python3 -I -c '
+import json, sys
+table = json.load(sys.stdin)["partitiontable"]
+linux = ("83", "0FC63DAF-8483-4772-8E79-3D69D8477DE4")
+part = next(p for p in table["partitions"] if p["type"].upper() in linux)
+print(part["start"], table.get("sectorsize", 512))')
+  for path in "$@"; do
+    mkdir -p "$dest$(dirname "$path")"
+    debugfs -R "rdump $path $dest$(dirname "$path")" "$image?offset=$(( start * sector ))"
+    [[ -e "$dest$path" || -L "$dest$path" ]] || die "$path is missing from $image"
+  done
+  rm -f "$scratch/disk.img"
+}
+
 # Selects the emulated CPU and sysroot for ARM32 executables. The settings are exported
 # rather than passed as qemu-arm options so that child processes started through
 # execve inherit them.

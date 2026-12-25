@@ -11,16 +11,6 @@ name="$1"
 downloads="$WORK/downloads"
 mkdir -p "$downloads"
 
-download() {
-  local url="$1" file="$2" sha="${3:-}"
-  if [[ -n "$sha" && -f "$file" ]] && echo "$sha  $file" | sha256sum --check --status; then
-    return
-  fi
-  curl -fL --retry 3 --retry-delay 5 -o "$file.part" "$url"
-  mv "$file.part" "$file"
-  [[ -z "$sha" ]] || echo "$sha  $file" | sha256sum --check --quiet || die "Checksum mismatch for $url"
-}
-
 imported() {
   local source="$WORK/sysroots/$name/.sysroot-source"
   [[ -f "$source" ]] && grep -q "^$1 " "$source" && echo "Using existing $WORK/sysroots/$name"
@@ -47,13 +37,7 @@ case "$name" in
     fi
     imported "$sha" && exit 0
     file="$downloads/$(basename "$url")"
-    download "$url" "$file" "$sha"
-    download "$url.sig" "$file.sig"
-    # Raspberry Pi Downloads Signing Key F4AADD86C4687D69AE04543E796C114AD12B2292
-    keyring="$(mktemp)"
-    trap 'rm -f "$keyring"' EXIT
-    gpg --dearmor < "$KIT/keys/raspberrypi-downloads.asc" > "$keyring"
-    gpgv --keyring "$keyring" "$file.sig" "$file"
+    fetch_raspios_image "$url" "$sha" "$file"
     SYSROOT_NAME="$name" "$KIT/scripts/import-sysroot.sh" armv6 "$file" "$sha"
     ;;
   *) die "Unknown sysroot: $name";;
