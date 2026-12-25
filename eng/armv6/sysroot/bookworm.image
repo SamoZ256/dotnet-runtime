@@ -1,6 +1,12 @@
-# The image the ARMv6 build sysroot is made from, sourced by build-sysroot.sh.
+# Pins of the ARMv6 build sysroot, sourced by build-sysroot.sh and fetch-sysroot.sh.
 
 # Raspberry Pi OS Lite (Legacy, 32-bit) Bookworm, verified with the Raspberry Pi Downloads
 # Signing Key in eng/armv6/keys.
 IMAGE_URL=https://downloads.raspberrypi.com/raspios_oldstable_lite_armhf/images/raspios_oldstable_lite_armhf-2026-12-20/2026-12-20-raspios-bookworm-armhf-lite.img.xz
 IMAGE_SHA256=5219cb99f15d379618576af7b8b71ab19e3825ceb952e8357d8ebecacc381fc6
+
+# The copy published by .github/workflows/armv6-sysroot.yml. SYSROOT_LAYER is the digest
+# of its layer, the SHA-256 of the tarball build-sysroot.sh writes. While it is empty,
+# fetch-sysroot.sh builds the sysroot from the recipe instead.
+SYSROOT_REPOSITORY=ghcr.io/samoz256/armv6-sysroot
+SYSROOT_LAYER=
