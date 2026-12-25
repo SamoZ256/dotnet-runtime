@@ -171,3 +171,23 @@ check_rootfs() {
       die "${dev%:*} in $root does not have the version of ${dev#*:} ($version)"
   done
 }
+
+# Versions of everything a run depends on, for the evidence of a run.
+print_manifest() {
+  local source
+  echo "host: $(host_rid)"
+  echo "commit: $(git -C "$REPO" rev-parse HEAD)"
+  echo "upstream base: $(cat "$KIT/upstream-base")"
+  echo "eng/armv6 tree: $(git -C "$REPO" rev-parse HEAD:eng/armv6)"
+  echo "eng/armv6 local changes: $(git -C "$REPO" status --porcelain -- eng/armv6 | wc -l)"
+  echo "sdk: $("$REPO/.dotnet/dotnet" --version 2>/dev/null || echo none)"
+  qemu-arm --version | head -1
+  clang --version | head -1
+  cmake --version | head -1
+  dpkg-query -W clang-18 lld-18 llvm-18 cmake ninja-build qemu-user binutils-arm-linux-gnueabihf dpkg
+  echo "armv6 sysroot lock: $(sha256sum < "$KIT/sysroot/bookworm-dev.lock" | cut -d' ' -f1)"
+  for source in "$WORK"/sysroots/*/.sysroot-source; do
+    [[ -f "$source" ]] || continue
+    echo "sysroot $(basename "$(dirname "$source")"): $(cat "$source")"
+  done
+}
