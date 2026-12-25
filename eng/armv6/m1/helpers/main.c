@@ -13,6 +13,8 @@
 #include <string.h>
 #include <unistd.h>
 
+__thread uint8_t tls_CurrentThread[THREAD_SIZE] __attribute__((aligned(8)));
+
 // Referenced by the helpers' unwind tables. Nothing unwinds through them here.
 void __aeabi_unwind_cpp_pr0(void) { abort(); }
 void __aeabi_unwind_cpp_pr1(void) { abort(); }
@@ -30,6 +32,17 @@ static const struct test {
     { "barrier-null", test_barrier_null },
     { "gc-poll", test_gc_poll },
     { "stack-probe", test_stack_probe },
+    { "pinvoke", test_pinvoke },
+    { "pinvoke-return", test_pinvoke_return },
+    { "threads", test_threads },
+    { "new-fast", test_new_fast },
+    { "new-fast-align8", test_new_fast_align8 },
+    { "new-fast-misalign", test_new_fast_misalign },
+    { "new-finalizable", test_new_finalizable },
+    { "new-string", test_new_string },
+    { "new-array", test_new_array },
+    { "new-ptr-array", test_new_ptr_array },
+    { "new-array-align8", test_new_array_align8 },
 };
 
 static unsigned checks, failures;
@@ -169,6 +182,17 @@ void test_isa_state(void)
         { "RhpCheckedXchg", RhpCheckedXchg },
         { "RhpGcPoll", RhpGcPoll },
         { "RhpStackProbe", RhpStackProbe },
+        { "RhpPInvoke", RhpPInvoke },
+        { "RhpPInvokeReturn", RhpPInvokeReturn },
+        { "RhpNewFast", RhpNewFast },
+        { "RhpNewFastAlign8", RhpNewFastAlign8 },
+        { "RhpNewFastMisalign", RhpNewFastMisalign },
+        { "RhpNewFinalizable", RhpNewFinalizable },
+        { "RhpNewFinalizableAlign8", RhpNewFinalizableAlign8 },
+        { "RhNewString", RhNewString },
+        { "RhpNewArrayFast", RhpNewArrayFast },
+        { "RhpNewPtrArrayFast", RhpNewPtrArrayFast },
+        { "RhpNewArrayFastAlign8", RhpNewArrayFastAlign8 },
     };
     static const struct { const char *name; const char *label; } labels[] = {
         { "RhpAssignRefAVLocation", RhpAssignRefAVLocation },

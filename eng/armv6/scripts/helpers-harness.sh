@@ -27,12 +27,17 @@ out="$WORK/helpers/$profile"
 rm -rf "$out"
 mkdir -p "$out/members"
 
-members=(WriteBarriers.S.o MiscStubs.S.o)
+# ARM implements RhpPInvokeReturn in C++, so thread.cpp.o is linked too. It is compiled
+# with -ffunction-sections: --gc-sections keeps RhpPInvokeReturn and drops the rest.
+members=(WriteBarriers.S.o MiscStubs.S.o PInvoke.S.o AllocFast.S.o thread.cpp.o)
 listing="$(llvm-ar t "$archive")" || die "Cannot read $archive"
 for member in "${members[@]}"; do
   [[ "$(grep -cFx "$member" <<<"$listing")" -eq 1 ]] || die "$archive must contain exactly one $member"
 done
 llvm-ar x --output="$out/members" "$archive" "${members[@]}"
+# RhpPInvokeReturn tail-calls RhpWaitForGC2 in the same object. Weakening it lets the
+# harness's definition receive the call without changing any code.
+llvm-objcopy --weaken-symbol=RhpWaitForGC2 "$out/members/thread.cpp.o"
 cp "$offsets" "$out/AsmOffsets.inc"
 sha256sum "$archive" "$offsets" > "$out/inputs.sha256"
 
@@ -52,7 +57,7 @@ for source in "$src"/*.c "$src"/*.S; do
   objects+=("$out/$(basename "$source").o")
   clang "${flags[@]}" -c "$source" -o "${objects[-1]}"
 done
-clang "${flags[@]}" -fuse-ld=lld -pie "${objects[@]}" "${members[@]/#/$out/members/}" \
+clang "${flags[@]}" -fuse-ld=lld -pie -Wl,--gc-sections "${objects[@]}" "${members[@]/#/$out/members/}" \
   -o "$out/harness"
 
 export ARM_PROFILE="$profile"
