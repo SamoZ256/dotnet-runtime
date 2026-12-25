@@ -21,6 +21,24 @@
       "reference": "src/native/external/llvm-libunwind/src/UnwindRegistersRestore.S; Registers_arm::restoreSavedFloatRegisters in src/native/external/llvm-libunwind/src/Registers.hpp"
     },
     {
+      "file": "*/link-closure/closure-*",
+      "function": "_ZN9libunwind13Registers_arm9saveVFPv3EPv",
+      "kind": "undecodable",
+      "words": ["ecc00b20"],
+      "count": 1,
+      "justification": "The libRuntime saveVFPv3 above, linked into the executables of the m1.sh link-closure step.",
+      "reference": "eng/armv6/m1/m1.sh step_link_closure"
+    },
+    {
+      "file": "*/link-closure/closure-*",
+      "function": "_ZN9libunwind13Registers_arm12restoreVFPv3EPv",
+      "kind": "undecodable",
+      "words": ["ecd00b20"],
+      "count": 1,
+      "justification": "The libRuntime restoreVFPv3 above, linked into the executables of the m1.sh link-closure step.",
+      "reference": "eng/armv6/m1/m1.sh step_link_closure"
+    },
+    {
       "file": "*libgcc_eh.a",
       "member": "libunwind.o",
       "function": "__gnu_Unwind_Save_VFP_D_16_to_31",

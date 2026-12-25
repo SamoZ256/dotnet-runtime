@@ -196,24 +196,7 @@ step_glibc_floor() {
     echo "NativeAOT linux-arm hello, armv6 sysroot: $(max_glibc "$M0/hello-arm-armv6-sysroot/hello")"
 }
 
-step_manifest() {
-  local source
-  {
-    echo "host: $(host_rid)"
-    echo "commit: $(git -C "$REPO" rev-parse HEAD)"
-    echo "eng/armv6 tree: $(git -C "$REPO" rev-parse HEAD:eng/armv6)"
-    echo "eng/armv6 local changes: $(git -C "$REPO" status --porcelain -- eng/armv6 | wc -l)"
-    echo "sdk: $("$REPO/.dotnet/dotnet" --version 2>/dev/null || echo none)"
-    qemu-arm --version | head -1
-    clang --version | head -1
-    cmake --version | head -1
-    dpkg-query -W clang-18 lld-18 llvm-18 cmake ninja-build qemu-user binutils-arm-linux-gnueabihf
-    for source in "$WORK"/sysroots/*/.sysroot-source; do
-      [[ -f "$source" ]] || continue
-      echo "sysroot $(basename "$(dirname "$source")"): $(cat "$source")"
-    done
-  } | tee "$M0_LOGS/manifest-$(host_rid).txt"
-}
+step_manifest() { print_manifest | tee "$M0_LOGS/manifest-$(host_rid).txt"; }
 
 source "$KIT/scripts/steps.sh"
 run_steps "$M0_LOGS" "$@"
