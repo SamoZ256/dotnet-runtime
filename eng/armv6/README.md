@@ -144,7 +144,44 @@ member's allowlist entries.
 in `/work/logs/m0/results.jsonl`. `m0/report.py` combines the results of several hosts
 into one table. Expected test counts are taken from upstream CI for the same commit.
 `.github/workflows/armv6-ci.yml` runs the same steps on `ubuntu-24.04` and
-`ubuntu-24.04-arm` for pushes to the `armv6` branch of a fork.
+`ubuntu-24.04-arm` weekly, and when started by hand with the `baseline` input.
+
+## ARMv6 native runtime (M1)
+
+`scripts/build-runtime.sh armv6` builds the NativeAOT runtime and the framework native
+libraries (`clr.nativeaotruntime+libs.native`) for armv6 against the ARMv6 build sysroot.
+Nothing else can be built for armv6 yet: the JIT and ILC do not emit A32 code.
+
+`m1/m1.sh STEP...` runs the M1 steps (`m1/m1.sh --list`) like `m0.sh` and records them in
+`/work/logs/m1/results.jsonl`:
+
+- `isa-gate` checks every file of the armv6 runtime pack with `armv6-isa-check.py`;
+  `link-closure` links all of its archives into one executable per GC flavour and checks
+  the result, so that code the linker adds is covered too.
+- `build-hygiene` (`scripts/build-hygiene.py`) checks that every compile command used the
+  ARMv6 flags and the sysroot, and that no header came from the build host.
+- `helpers-armv6` and `libs-armv6` run the helper and native library harnesses on the
+  armv6 build under `arm1176`; `helpers-armv7` and `libs-armv7` run them on the linux-arm
+  build of `zero-diff` under `cortex-a7` as controls.
+- `zero-diff` (`scripts/zero-diff.sh`) builds the linux-arm native runtime at the upstream
+  commit in `upstream-base` and at `HEAD`, in the same directory, and requires identical
+  output apart from debug information (`scripts/zero-diff.py`). `--control` builds the base
+  twice first to show that the build is deterministic. `isa-control` requires the ISA gate
+  to reject that linux-arm build. Update `upstream-base` when rebasing.
+- `compare-builds` (`scripts/compare-builds.py`) requires the armv6 runtime pack to have
+  the same files as linux-arm and its objects to be compiled with the same definitions,
+  apart from the ones listed in `m1/defines-*.expected`.
+- `thumb-coupled-inventory` counts the runtime code that still assumes Thumb-2 managed code
+  (`m1/thumb-coupled.tsv`), which can only change together with the JIT and ILC.
+
+`scripts/helpers-harness.sh armv6|armv7 ARCHIVE ASMOFFSETS` links the assembly helpers of a
+`libRuntime` archive (write barriers, allocation, PInvoke, GC poll, stack probe, interface
+dispatch) into the C harness in `m1/helpers` and checks their exact results, one QEMU
+process per check.
+
+The `armv6` workflow runs the M1 steps for every push in three jobs per host (`toolchain`,
+`armv6-native`, `armv7-zero-diff`). `m1-report` then compares the armv6 build with the
+linux-arm build of the same host and the armv6 outputs of the two hosts (`m1/report.sh`).
 
 ## Native library harness
 
