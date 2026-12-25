@@ -944,6 +944,7 @@ if(CLR_CMAKE_HOST_UNIX_ARM)
 endif(CLR_CMAKE_HOST_UNIX_ARM)
 
 if(CLR_CMAKE_HOST_UNIX_ARMV6)
+  add_compile_options(-marm)
   add_compile_options(-mfpu=vfp)
   add_definitions(-DCLR_ARM_FPU_CAPABILITY=0x0)
   add_compile_options(-march=armv6zk)
