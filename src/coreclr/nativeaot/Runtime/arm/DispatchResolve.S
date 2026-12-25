@@ -2,7 +2,9 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 .syntax unified
+#ifndef HOST_ARMV6
 .thumb
+#endif
 
 #include <unixasmmacros.inc>
 
@@ -24,10 +26,16 @@ NESTED_ENTRY RhpInterfaceDispatch, _TEXT, NoHandler
         bne         LOCAL_LABEL(Hashtable)
 
         // Fast path: restore r1/r2 before jumping to cached code.
-        EPILOG_POP  "{r1,r2}"
-        // dmb ensures that the Code load below sees the value written before
+        // The barrier ensures that the Code load below sees the value written before
         // MethodTable. ARM32 has no load-acquire instruction (LDAR is ARMv8 only).
+#ifdef HOST_ARMV6
+        // The ARMv6 barrier needs a scratch register, and r2 is free until it is restored.
+        DATA_MEMORY_BARRIER r2
+        EPILOG_POP  "{r1,r2}"
+#else
+        EPILOG_POP  "{r1,r2}"
         dmb
+#endif
         ldr         r12, [r12, #4]          // load the cached monomorphic resolved code address
         EPILOG_BRANCH_REG r12
 
@@ -48,8 +56,7 @@ LOCAL_LABEL(Hashtable):
         // hash = (RotateLeft(dispatchCell, 16) ^ objectType) * GoldenRatio
         ror         r3, r12, #16
         eor         r3, r3, r1
-        movw        r8, #0x79B9
-        movt        r8, #0x9E37             // r8 = 0x9E3779B9
+        MOV32       r8, 0x9E3779B9
         mul         r3, r3, r8
 
         // HashToBucket: bucket = hash >> hashShift
@@ -67,7 +74,7 @@ LOCAL_LABEL(ProbeLoop):
 
         // Read version snapshot before key comparison (seqlock protocol).
         ldr         r6, [r5]
-        dmb
+        DATA_MEMORY_BARRIER r8
 
         // Compare key (dispatchCell, objectType)
         ldr         r8, [r5, #4]
@@ -79,7 +86,7 @@ LOCAL_LABEL(ProbeLoop):
 
         // Read the cached code pointer, then re-verify the version has not changed.
         ldr         r8, [r5, #12]
-        dmb
+        DATA_MEMORY_BARRIER r3
 
         // Verify: (original version & ~1) == re-read version.
         // Masking makes the check fail for both odd (write-in-progress) and changed versions.
@@ -132,9 +139,9 @@ LEAF_ENTRY RhpDispatchResolve, _TEXT
         cmp         r3, r2                  // is this the monomorphic MethodTable?
         bne         LOCAL_LABEL(ResolveInterfaceMethod)
 
-        // dmb ensures that the Code load below sees the value written before
+        // The barrier ensures that the Code load below sees the value written before
         // MethodTable. ARM32 has no load-acquire instruction (LDAR is ARMv8 only).
-        dmb
+        DATA_MEMORY_BARRIER r2
         ldr         r0, [r1, #4]            // return cached monomorphic resolved code address
         bx          lr
 

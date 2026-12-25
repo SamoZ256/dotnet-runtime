@@ -2,7 +2,9 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 .syntax unified
+#ifndef HOST_ARMV6
 .thumb
+#endif
 
 #include "AsmMacros_Shared.h"
 
@@ -157,7 +159,11 @@ NESTED_ENTRY RhpRethrow, _TEXT, NoHandler
 
         // r0 contains the currently active ExInfo
         add         r1, sp, #rsp_offsetof_ExInfo                    // r1 <- ExInfo*
+#ifdef HOST_ARMV6
+        bl     C_FUNC(RhRethrow)
+#else
         blx    C_FUNC(RhRethrow)
+#endif
 
 GLOBAL_LABEL RhpRethrow2
 
@@ -184,10 +190,19 @@ LEAF_ENTRY RhpResumeAfterCatch, _TEXT
         INLINE_GETTHREAD                                        // r0 <- Thread*
 
         // Clear the DoNotTriggerGc state before resuming in the managed code after the catch.
+#ifdef HOST_ARMV6
+        // ldrex and strex have no offset in ARM state.
+        add         r3, r0, #OFFSETOF__Thread__m_ThreadStateFlags
+LOCAL_LABEL(ResumeAfterCatch_ClearRetry):
+        ldrex       r1, [r3]
+        bic         r1, r1, #TSF_DoNotTriggerGc
+        strex       r2, r1, [r3]
+#else
 LOCAL_LABEL(ResumeAfterCatch_ClearRetry):
         ldrex       r1, [r0, #OFFSETOF__Thread__m_ThreadStateFlags]
         bic         r1, r1, #TSF_DoNotTriggerGc
         strex       r2, r1, [r0, #OFFSETOF__Thread__m_ThreadStateFlags]
+#endif
         cmp         r2, #0
         bne         LOCAL_LABEL(ResumeAfterCatch_ClearRetry)
 
