@@ -1,0 +1,9 @@
+# Compile definitions of the framework native libraries that differ from the linux-arm build
+# (compare-builds.py defines). zlib-ng drops its ARMv8 CRC32 code for ARMv6.
++HOST_ARMV6
++TARGET_ARMV6
++CLR_ARM_FPU_CAPABILITY=0x0
+-CLR_ARM_FPU_CAPABILITY=0x7
+-ARM_CRC32
+-ARM_CRC32_INTRIN
+arm-only artifacts/obj/native/net12.0ARCH/_deps/fetchzlibng-build/CMakeFiles/zlib-ng.dir/arch/arm/crc32_armv8.c.o
