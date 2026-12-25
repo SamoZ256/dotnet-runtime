@@ -24,6 +24,14 @@ case "${*: -1}" in
   *) printf '    1000:\te3001234 \tmovw\tr0, #4660\n';;
 esac
 MOCK
+# The mock compiler writes empty files, which the real checker cannot read.
+cat > "$tmp/bin/armv6-isa-check" <<'MOCK'
+#!/usr/bin/env bash
+for f in "$@"; do
+  case "$f" in */ok|*/vfp|*/v6) ;; *) exit "${MOCK_ISA_STATUS:-1}";; esac
+done
+MOCK
+export ISA_CHECK="$tmp/bin/armv6-isa-check"
 cat > "$tmp/bin/qemu-arm" <<'MOCK'
 #!/usr/bin/env bash
 [[ "$1" != --version ]] || { echo 'qemu-arm version 0.0 (mock)'; exit 0; }
@@ -52,6 +60,12 @@ fi
 if MOCK_NEGATIVE_STATUS=124 "$KIT/scripts/qemu-smoke.sh" >/dev/null 2>&1; then
   echo 'ERROR: accepted timeout as SIGILL'; exit 1
 fi
+if MOCK_ISA_STATUS=0 "$KIT/scripts/qemu-smoke.sh" >/dev/null 2>&1; then
+  echo 'ERROR: accepted an ARMv7 fixture that the ISA check passed'; exit 1
+fi
+if MOCK_ISA_STATUS=2 "$KIT/scripts/qemu-smoke.sh" >/dev/null 2>&1; then
+  echo 'ERROR: accepted an ISA check error as a finding'; exit 1
+fi
 export DOCKER_ARGS="$tmp/docker-args"
 BUILD_ARCH=arm64 "$KIT/dev.sh" image
 grep -Fxq linux/arm64 "$DOCKER_ARGS"
@@ -63,4 +77,4 @@ touch "$ARMV6_WORK/runtime/build.sh"
 chmod +x "$ARMV6_WORK/runtime/build.sh"
 if "$KIT/scripts/build-runtime.sh" armv6 > "$tmp/guard" 2>&1; then exit 1; fi
 grep -Fq 'ARMv6 backend not implemented' "$tmp/guard"
-echo 'PASS mock doctor, QEMU statuses, host platform selection, unimplemented-port guard'
+echo 'PASS mock doctor, QEMU and ISA check statuses, host platform selection, unimplemented-port guard'

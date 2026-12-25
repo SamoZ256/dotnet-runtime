@@ -52,8 +52,15 @@ explicit `qemu-arm` runs are meaningful.
 
 QEMU's `arm1176` model does not trap Thumb-2 code, and lld keeps the build attributes of
 its first input only, so neither proves that a linked file is ARMv6 code.
-`scripts/armv6-isa-check.py` disassembles unstripped files and lists every instruction
-ARM1176 does not implement.
+`scripts/armv6-isa-check.py` checks objects, archives (member by member) and linked files.
+All code must be A32; Thumb-1 is rejected too. Each instruction must decode for ARM1176
+with llvm-mc and must not be one of the ARMv6T2, VFPv3 or NEON forms that LLVM decodes
+anyway, nor a coprocessor instruction that ARM1176 does not implement. Relocatable
+objects must not ask for more than ARMv6KZ and VFPv2 in their build attributes or use
+Thumb, MOVW/MOVT or TLS descriptor relocations: a single ARMv7 object makes lld write
+MOVW/MOVT thunks. Linked files must be EABI5 hard-float without text relocations, and
+stripped ones are only checked with their `.dbg` file, which has the mapping symbols.
+`--attributes-only` is for libraries built by GCC, such as those of the sysroot.
 
 ## Baseline (M0)
 

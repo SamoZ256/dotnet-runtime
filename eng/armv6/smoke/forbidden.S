@@ -1,6 +1,7 @@
 .syntax unified
 .arch armv7-a
 .arm
+.eabi_attribute Tag_ABI_VFP_args, 1
 .global _start
 .text
 _start:

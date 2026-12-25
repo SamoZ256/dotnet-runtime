@@ -5,10 +5,13 @@
 set -euo pipefail
 source "$(dirname "$0")/common.sh"
 out="$WORK/smoke/$(host_rid)"
+check="${ISA_CHECK:-$KIT/scripts/armv6-isa-check.py}"
 rm -rf "$out"
 mkdir -p "$out"
 ulimit -c 0
 
+# The fixtures declare VFP argument passing: otherwise lld marks the executables
+# soft-float, which armv6-isa-check.py rejects.
 link=(-nostdlib -static -fuse-ld=lld -Wl,-e,_start)
 armv6=(--target=arm-linux-gnueabihf -mcpu=arm1176jzf-s -marm -mfpu=vfp -mfloat-abi=hard)
 armv7=(--target=arm-linux-gnueabihf -march=armv7ve -marm -mfpu=neon-vfpv4 -mfloat-abi=hard)
@@ -50,7 +53,7 @@ positives=(ok vfp v6)
 for name in "${positives[@]}"; do
   clang "${armv6[@]}" "${link[@]}" "$KIT/smoke/$name.S" -o "$out/$name"
 done
-"$KIT/scripts/armv6-isa-check.py" "${positives[@]/#/$out/}" || die "ARMv6 fixtures contain instructions ARM1176 does not implement"
+"$check" "${positives[@]/#/$out/}" || die "ARMv6 fixtures contain instructions ARM1176 does not implement"
 
 negative_names=(forbidden)
 clang "${armv7[@]}" "${link[@]}" "$KIT/smoke/forbidden.S" -o "$out/forbidden"
@@ -62,7 +65,7 @@ run 0 cortex-a7 "$out/thumb2"
 for i in "${!negatives[@]}"; do
   insn="${negatives[$i]}"
   name="$(printf 'neg-%02d-%s' "$i" "${insn%% *}")"
-  printf '.syntax unified\n.arm\n.global _start\n.text\n_start:\n    %s\n    mov r0, #0\n    mov r7, #1\n    svc #0\n.section .note.GNU-stack,"",%%progbits\n' \
+  printf '.syntax unified\n.arm\n.eabi_attribute Tag_ABI_VFP_args, 1\n.global _start\n.text\n_start:\n    %s\n    mov r0, #0\n    mov r7, #1\n    svc #0\n.section .note.GNU-stack,"",%%progbits\n' \
     "$insn" > "$out/$name.S"
   clang "${armv7[@]}" "${link[@]}" "$out/$name.S" -o "$out/$name"
   negative_names+=("$name")
@@ -73,7 +76,9 @@ done
 grep -qi '\bmovw\b' "$out/forbidden.disasm" || die "Negative fixture must contain MOVW"
 
 for name in "${negative_names[@]}" thumb2; do
-  "$KIT/scripts/armv6-isa-check.py" "$out/$name" > /dev/null && die "armv6-isa-check.py did not flag $name"
+  rc=0
+  "$check" "$out/$name" > "$out/$name.isa-check.log" 2>&1 || rc=$?
+  [[ "$rc" -eq 1 ]] || die "armv6-isa-check.py did not flag $name (exit status $rc); see $out/$name.isa-check.log"
 done
 
 for name in "${positives[@]}"; do
