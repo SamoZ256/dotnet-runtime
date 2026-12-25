@@ -67,8 +67,25 @@ extern const char harness_invoke_return[];
 // The word at a byte offset, for runtime structures known only by their AsmOffsets.
 #define FIELD(base, offset) (*(uintptr_t *)((uintptr_t)(base) + (offset)))
 
-// Read by RhpGcPoll.
+// Thread is laid out by the offsets the helpers were built with. Only the fields they
+// use matter, so the buffer just has to cover them.
+#define THREAD_SIZE 0x100
+_Static_assert(OFFSETOF__Thread__m_pExInfoStackHead + 4 <= THREAD_SIZE, "THREAD_SIZE");
+extern __thread uint8_t tls_CurrentThread[THREAD_SIZE];
+
+// Composed as in nativeaot/Runtime/unix/unixasmmacros.inc.
+#define OFFSETOF__ee_alloc_context OFFSETOF__Thread__m_eeAllocContext
+#define ALLOC_PTR (OFFSETOF__ee_alloc_context + OFFSETOF__ee_alloc_context__m_rgbAllocContextBuffer \
+                   + OFFSETOF__gc_alloc_context__alloc_ptr)
+#define COMBINED_LIMIT (OFFSETOF__ee_alloc_context + OFFSETOF__ee_alloc_context__combined_limit)
+
+// Read by RhpGcPoll and RhpPInvokeReturn.
 extern volatile uint32_t RhpTrapThreads;
+
+// PInvokeTransitionFrameFlags for ARM (nativeaot/Runtime/inc/rhbinder.h).
+#define PTFF_SAVE_ALL_PRESERVED 0x7Fu
+#define PTFF_SAVE_R9            0x20u
+#define PTFF_SAVE_SP            0x100u
 
 // The helpers under test, and code labels that the runtime's C++ compares addresses with.
 void RhpAssignRef(void);
@@ -79,6 +96,17 @@ void RhpCheckedLockCmpXchg(void);
 void RhpCheckedXchg(void);
 void RhpGcPoll(void);
 void RhpStackProbe(void);
+void RhpPInvoke(void);
+void RhpPInvokeReturn(void);
+void RhpNewFast(void);
+void RhpNewFastAlign8(void);
+void RhpNewFastMisalign(void);
+void RhpNewFinalizable(void);
+void RhpNewFinalizableAlign8(void);
+void RhNewString(void);
+void RhpNewArrayFast(void);
+void RhpNewPtrArrayFast(void);
+void RhpNewArrayFastAlign8(void);
 extern const char RhpAssignRefAVLocation[];
 extern const char RhpCheckedAssignRefAVLocation[];
 
@@ -111,6 +139,10 @@ void invoke_expecting_fault(struct call *c, uintptr_t sp_adjust, struct fault *f
 // not expect, which ends the test.
 extern bool (*segv_hook)(const siginfo_t *info, mcontext_t *mc);
 
+// Shared by the tests that run on a second thread.
+void check_pinvoke_on_this_thread(const char *what);
+void check_alloc_on_this_thread(const char *what);
+
 void test_isa_state(void);
 void test_assign_ref(void);
 void test_checked_assign_ref(void);
@@ -120,6 +152,17 @@ void test_write_watch(void);
 void test_barrier_null(void);
 void test_gc_poll(void);
 void test_stack_probe(void);
+void test_pinvoke(void);
+void test_pinvoke_return(void);
+void test_threads(void);
+void test_new_fast(void);
+void test_new_fast_align8(void);
+void test_new_fast_misalign(void);
+void test_new_finalizable(void);
+void test_new_string(void);
+void test_new_array(void);
+void test_new_ptr_array(void);
+void test_new_array_align8(void);
 
 #endif // __ASSEMBLER__
 #endif // HARNESS_H
