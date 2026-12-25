@@ -2,7 +2,9 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 .syntax unified
+#ifndef HOST_ARMV6
 .thumb
+#endif
 
 #include "AsmMacros_Shared.h"
 
@@ -163,9 +165,13 @@ NESTED_ENTRY RhpNewObject, _TEXT, NoHandler
         mov         r2, #0              // numElements
 
         // void* RhpGcAlloc(MethodTable *pEEType, uint32_t uFlags, intptr_t numElements, void * pTransitionFrame)
+#ifdef HOST_ARMV6
+        bl          C_FUNC(RhpGcAlloc)
+#else
         blx         C_FUNC(RhpGcAlloc)
+#endif
 
-        cbz         r0, LOCAL_LABEL(NewOutOfMemory)
+        BRANCH_IF_ZERO r0, LOCAL_LABEL(NewOutOfMemory)
 
         POP_COOP_PINVOKE_FRAME
         bx          lr
@@ -307,7 +313,7 @@ LOCAL_LABEL(ArraySizeBig):
         // NOT an overflow exception
         // we already have the component size in r2
         umull       r2, r3, r2, r1
-        cbnz        r3, LOCAL_LABEL(ArrayOutOfMemoryFinal)
+        BRANCH_IF_NOT_ZERO r3, LOCAL_LABEL(ArrayOutOfMemoryFinal)
         ldr         r3, [r0, #OFFSETOF__MethodTable__m_uBaseSize]
         adds        r2, r3
         bcs         LOCAL_LABEL(ArrayOutOfMemoryFinal)
@@ -370,10 +376,14 @@ NESTED_ENTRY RhpNewVariableSizeObject, _TEXT, NoHandler
         mov         r1, #0          // uFlags
 
         // void* RhpGcAlloc(MethodTable *pEEType, uint32_t uFlags, intptr_t numElements, void * pTransitionFrame)
+#ifdef HOST_ARMV6
+        bl          C_FUNC(RhpGcAlloc)
+#else
         blx         C_FUNC(RhpGcAlloc)
+#endif
 
         // Test for failure (NULL return).
-        cbz         r0, LOCAL_LABEL(RhpNewVariableSizeObject_OutOfMemory)
+        BRANCH_IF_ZERO r0, LOCAL_LABEL(RhpNewVariableSizeObject_OutOfMemory)
 
         POP_COOP_PINVOKE_FRAME
         bx          lr
@@ -400,7 +410,7 @@ NESTED_ENTRY RhpNewArrayFastAlign8, _TEXT, NoHandler
         // Compute overall allocation size (base size + align((element size * elements), 4)).
         ldrh        r2, [r0, #OFFSETOF__MethodTable__m_usComponentSize]
         umull       r2, r4, r2, r1
-        cbnz        r4, LOCAL_LABEL(Array8SizeOverflow)
+        BRANCH_IF_NOT_ZERO r4, LOCAL_LABEL(Array8SizeOverflow)
         adds        r2, #3
         bcs         LOCAL_LABEL(Array8SizeOverflow)
         bic         r2, r2, #3
@@ -415,10 +425,14 @@ NESTED_ENTRY RhpNewArrayFastAlign8, _TEXT, NoHandler
         mov         r1, #GC_ALLOC_ALIGN8    // uFlags
 
         // void* RhpGcAlloc(MethodTable *pEEType, uint32_t uFlags, intptr_t numElements, void * pTransitionFrame)
+#ifdef HOST_ARMV6
+        bl          C_FUNC(RhpGcAlloc)
+#else
         blx         C_FUNC(RhpGcAlloc)
+#endif
 
         // Test for failure (NULL return).
-        cbz         r0, LOCAL_LABEL(Array8OutOfMemory)
+        BRANCH_IF_ZERO r0, LOCAL_LABEL(Array8OutOfMemory)
 
         POP_COOP_PINVOKE_FRAME
 

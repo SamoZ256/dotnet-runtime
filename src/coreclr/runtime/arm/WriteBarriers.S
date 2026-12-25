@@ -2,7 +2,9 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 .syntax unified
+#ifndef HOST_ARMV6
 .thumb
+#endif
 
 #include "AsmMacros_Shared.h"
 
@@ -26,7 +28,7 @@ LOCAL_LABEL(\BASENAME\()_UpdateShadowHeap_Done_\REFREG):
 .macro UPDATE_WRITE_WATCH_TABLE ptrReg, tmpReg, __wbScratch
 
         PREPARE_EXTERNAL_VAR_INDIRECT g_write_watch_table, \__wbScratch
-        cbz \__wbScratch, 2f
+        BRANCH_IF_ZERO \__wbScratch, 2f
         add \__wbScratch, \__wbScratch, \ptrReg, lsr #0xc  // SoftwareWriteWatch::AddressToTableByteIndexShift
 
         ldrb \tmpReg, [\__wbScratch]
@@ -116,7 +118,7 @@ ALTERNATE_ENTRY RhpAssignRef
           //
           // Note that none of this is relevant for single cpu machines. We may choose to implement a
           // uniprocessor specific version of this barrier if uni-proc becomes a significant scenario again.
-          dmb
+          DATA_MEMORY_BARRIER r12
 
           // Write the reference into the location. Note that we rely on the fact that no GC can occur between here
           // and the card table update we may perform below.
@@ -187,7 +189,7 @@ ALTERNATE_ENTRY RhpCheckedAssignRef
           //
           // Note that none of this is relevant for single cpu machines. We may choose to implement a
           // uniprocessor specific version of this barrier if uni-proc becomes a significant scenario again.
-          dmb
+          DATA_MEMORY_BARRIER r12
           // Write the reference into the location. Note that we rely on the fact that no GC can occur between here
           // and the card table update we may perform below.
 GLOBAL_LABEL RhpCheckedAssignRefAvLocation\EXPORT_REG_NAME // WriteBarrierFunctionAvLocation
@@ -215,7 +217,7 @@ LEAF_ENTRY RhpCheckedLockCmpXchg, _TEXT
           // To implement our chosen memory model for ARM we insert a memory barrier at GC write brriers. This
           // barrier must occur before the object reference update, so we have to do it unconditionally even
           // though the update may fail below.
-          dmb
+          DATA_MEMORY_BARRIER r3
 LOCAL_LABEL(RhpCheckedLockCmpXchgRetry):
           ldrex        r3, [r0]
           cmp          r2, r3
@@ -236,7 +238,7 @@ LEAF_END RhpCheckedLockCmpXchg, _TEXT
 LEAF_ENTRY RhpCheckedXchg, _TEXT
           // To implement our chosen memory model for ARM we insert a memory barrier at GC write barriers. This
           // barrier must occur before the object reference update.
-          dmb
+          DATA_MEMORY_BARRIER r12
 LOCAL_LABEL(RhpCheckedXchgRetry):
           ldrex        r2, [r0]
           strex        r3, r1, [r0]

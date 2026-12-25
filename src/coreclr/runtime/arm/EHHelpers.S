@@ -2,7 +2,9 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 .syntax unified
+#ifndef HOST_ARMV6
 .thumb
+#endif
 
 #include "AsmMacros_Shared.h"
 
@@ -69,10 +71,19 @@ NESTED_ENTRY CallEHFunclet, _TEXT, NoHandler
         str     r0, [sp, #locThread]
 
         // Clear the DoNotTriggerGc state before calling out to the managed funclet.
+#ifdef HOST_ARMV6
+        // ldrex and strex have no offset in ARM state.
+        add     r3, r0, #OFFSETOF__Thread__m_ThreadStateFlags
+LOCAL_LABEL(CallEHFunclet_ClearRetry):
+        ldrex   r1, [r3]
+        bic     r1, r1, #TSF_DoNotTriggerGc
+        strex   r2, r1, [r3]
+#else
 LOCAL_LABEL(CallEHFunclet_ClearRetry):
         ldrex   r1, [r0, #OFFSETOF__Thread__m_ThreadStateFlags]
         bic     r1, r1, #TSF_DoNotTriggerGc
         strex   r2, r1, [r0, #OFFSETOF__Thread__m_ThreadStateFlags]
+#endif
         cmp     r2, #0
         bne     LOCAL_LABEL(CallEHFunclet_ClearRetry)
 
@@ -125,10 +136,18 @@ GLOBAL_LABEL CallEHFunclet2
 
         // Suppress GC again until the dispatcher calls the next funclet or resumes after the catch.
         ldr     r3, [sp, #locThread]
+#ifdef HOST_ARMV6
+        add     r3, r3, #OFFSETOF__Thread__m_ThreadStateFlags
+LOCAL_LABEL(CallEHFunclet_SetRetry):
+        ldrex   r1, [r3]
+        orr     r1, r1, #TSF_DoNotTriggerGc
+        strex   r2, r1, [r3]
+#else
 LOCAL_LABEL(CallEHFunclet_SetRetry):
         ldrex   r1, [r3, #OFFSETOF__Thread__m_ThreadStateFlags]
         orr     r1, r1, #TSF_DoNotTriggerGc
         strex   r2, r1, [r3, #OFFSETOF__Thread__m_ThreadStateFlags]
+#endif
         cmp     r2, #0
         bne     LOCAL_LABEL(CallEHFunclet_SetRetry)
 #endif
