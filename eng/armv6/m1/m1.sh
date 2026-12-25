@@ -159,6 +159,12 @@ step_collect_armv6() {
   local native_obj=("$OBJ"/native/*-linux-Release-armv6)
   collect_build armv6 "$REPO" "$(armv6_aotsdk Release)" "$(armv6_native)" \
     "$OBJ/coreclr/linux.armv6.Release/compile_commands.json" "${native_obj[0]}/compile_commands.json"
+  # Lets the outputs of the two build hosts be compared.
+  rm -rf "$M1/outputs"
+  mkdir -p "$M1/outputs"
+  cp -a "$(armv6_aotsdk Release)" "$M1/outputs/aotsdk"
+  cp -a "$(armv6_native)" "$M1/outputs/native"
+  "$KIT/scripts/zero-diff.py" manifest "$M1/outputs" > "$M1/compare/armv6/outputs.json"
 }
 step_collect_arm() {
   collect_build arm "$ZERO_DIFF/src" "$ZERO_DIFF/head/aotsdk" "$ZERO_DIFF/head/native" \

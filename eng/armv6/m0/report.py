@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prints a step-by-host Markdown table from one or more m0.sh results.jsonl files.
+"""Prints a step-by-host Markdown table from one or more m0.sh or m1.sh results.jsonl files.
 
 The last result of a step on a host wins, so steps can be re-run.
 """
