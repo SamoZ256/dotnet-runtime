@@ -145,3 +145,26 @@ in `/work/logs/m0/results.jsonl`. `m0/report.py` combines the results of several
 into one table. Expected test counts are taken from upstream CI for the same commit.
 `.github/workflows/armv6-ci.yml` runs the same steps on `ubuntu-24.04` and
 `ubuntu-24.04-arm` for pushes to the `armv6` branch of a fork.
+
+## Native library harness
+
+`scripts/libs-native-harness.sh armv6|armv7 NATIVE_DIR AOTSDK_DIR` links the framework's
+native static libraries (the runtime pack's `native` directory) and the runtime's minipal
+(`aotsdk`) into the C program in `m1/libs`, in the order a NativeAOT app links them. It
+runs the program under QEMU against the sysroot's ICU, OpenSSL and GSSAPI and prints one
+`PASS` or `FAIL` line per check:
+
+- System.Native file I/O with sizes past 4 GiB and times past 2038;
+- zlib, Brotli and Zstandard round trips;
+- ICU collation and casing;
+- SHA-256, HMAC, and X.509 validity through the OpenSSL shim's 32-bit `time_t` path;
+- loading GSSAPI.
+
+The `armv7` profile on the `linux-arm` build is the control for `armv6`. `ROOTFS_DIR`
+selects another sysroot.
+
+```bash
+cd /work/runtime/artifacts/bin
+/kit/scripts/libs-native-harness.sh armv7 \
+  microsoft.netcore.app.runtime.linux-arm/Release/runtimes/linux-arm/native coreclr/linux.arm.Release/aotsdk
+```
