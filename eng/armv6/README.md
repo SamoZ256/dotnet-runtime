@@ -69,7 +69,7 @@ the image and checks the signing keys' fingerprints. It resolves the `-dev` pack
 against the image's dpkg status, so their versions equal those of the installed
 libraries, and rewrites the lock and the package list. Review both diffs.
 
-The `ARMv6 sysroot` workflow (`.github/workflows/armv6-sysroot.yml`, started by hand)
+Starting `.github/workflows/armv6-ci.yml` by hand with the `publish_sysroot` input
 builds the recipe on x64 and arm64 and requires identical tarballs. It then downloads the
 Debian sources of every package in the sysroot (`scripts/fetch-sources.py`) and pushes
 two artifacts to the repository named in `bookworm.image`:
