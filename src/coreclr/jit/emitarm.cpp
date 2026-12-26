@@ -1645,6 +1645,12 @@ void emitter::emitIns_I(instruction ins, emitAttr attr, target_ssize_t imm)
         default:
             unreached();
     }
+#ifdef TARGET_ARMV6
+    if (fmt == IF_NONE)
+    {
+        NYI_ARMV6("Instruction cannot be encoded");
+    }
+#endif // TARGET_ARMV6
     assert((fmt == IF_T1_B) || (fmt == IF_T1_L0) || (fmt == IF_T1_L1) || (fmt == IF_T2_I1) || (fmt == IF_T2_B));
 
     instrDesc* id  = emitNewInstrSC(attr, imm);
@@ -1913,6 +1919,7 @@ void emitter::emitIns_R_I(instruction                                ins,
 #endif // !TARGET_ARMV6
             else
             {
+                NYI_ARMV6("mov immediate cannot be encoded");
                 assert(!"Instruction cannot be encoded");
             }
             break;
@@ -1941,6 +1948,7 @@ void emitter::emitIns_R_I(instruction                                ins,
             }
             else
             {
+                NYI_ARMV6("mvn immediate cannot be encoded");
                 assert(!"Instruction cannot be encoded");
             }
             break;
@@ -1966,6 +1974,7 @@ void emitter::emitIns_R_I(instruction                                ins,
             }
             else
             {
+                NYI_ARMV6("cmp immediate cannot be encoded");
                 assert(!"emitIns_R_I: immediate doesn't fit into the instruction");
                 return;
             }
@@ -1983,6 +1992,7 @@ void emitter::emitIns_R_I(instruction                                ins,
             }
             else
             {
+                NYI_ARMV6("cmn/tst/teq immediate cannot be encoded");
                 assert(!"Instruction cannot be encoded");
             }
             break;
@@ -2020,6 +2030,12 @@ void emitter::emitIns_R_I(instruction                                ins,
         default:
             unreached();
     }
+#ifdef TARGET_ARMV6
+    if (fmt == IF_NONE)
+    {
+        NYI_ARMV6("Instruction cannot be encoded");
+    }
+#endif // TARGET_ARMV6
     assert((fmt == IF_T1_F) || (fmt == IF_T1_J0) || (fmt == IF_T1_J1) || (fmt == IF_T2_H2) || (fmt == IF_T2_I0) ||
            (fmt == IF_T2_K2) || (fmt == IF_T2_K3) || (fmt == IF_T2_L1) || (fmt == IF_T2_L2) || (fmt == IF_T2_M1) ||
            (fmt == IF_T2_N) || (fmt == IF_T2_VLDST));
@@ -2042,6 +2058,7 @@ void emitter::emitIns_R_I(instruction                                ins,
 
 void emitter::emitIns_MovRelocatableImmediate(instruction ins, emitAttr attr, regNumber reg, BYTE* addr)
 {
+    NYI_ARMV6("Relocatable immediate");
     assert(EA_IS_RELOC(attr));
     assert((ins == INS_movw) || (ins == INS_movt));
 
@@ -2461,6 +2478,12 @@ void emitter::emitIns_R_R(
 
         case INS_ldrexb:
         case INS_strexb:
+#ifdef TARGET_ARMV6
+            if (ins == INS_strexb)
+            {
+                NYI_ARMV6("strexb");
+            }
+#endif
             assert(size == EA_4BYTE);
             assert(insDoesNotSetFlags(flags));
             fmt = IF_T2_E1;
@@ -2469,6 +2492,12 @@ void emitter::emitIns_R_R(
 
         case INS_ldrexh:
         case INS_strexh:
+#ifdef TARGET_ARMV6
+            if (ins == INS_strexh)
+            {
+                NYI_ARMV6("strexh");
+            }
+#endif
             assert(size == EA_4BYTE);
             assert(insDoesNotSetFlags(flags));
             fmt = IF_T2_E1;
@@ -2708,6 +2737,7 @@ void emitter::emitIns_R_R_I(instruction ins,
 #endif // !TARGET_ARMV6
             else
             {
+                NYI_ARMV6("add/sub immediate cannot be encoded");
                 assert(!"Instruction cannot be encoded");
             }
             break;
@@ -2748,6 +2778,7 @@ void emitter::emitIns_R_R_I(instruction ins,
             }
             else
             {
+                NYI_ARMV6("and/bic/orr immediate cannot be encoded");
                 assert(!"Instruction cannot be encoded");
             }
             break;
@@ -2777,6 +2808,7 @@ void emitter::emitIns_R_R_I(instruction ins,
             }
             else
             {
+                NYI_ARMV6("rsb/adc/eor/sbc immediate cannot be encoded");
                 assert(!"Instruction cannot be encoded");
             }
             break;
@@ -3121,6 +3153,7 @@ void emitter::emitIns_R_R_I(instruction ins,
             }
             else
             {
+                NYI_ARMV6("ldrex with an offset");
                 assert(!"Instruction cannot be encoded");
             }
             break;
@@ -3128,6 +3161,12 @@ void emitter::emitIns_R_R_I(instruction ins,
         default:
             assert(!"Unexpected instruction");
     }
+#ifdef TARGET_ARMV6
+    if (fmt == IF_NONE)
+    {
+        NYI_ARMV6("Instruction cannot be encoded");
+    }
+#endif // TARGET_ARMV6
     assert((fmt == IF_T1_C) || (fmt == IF_T1_E) || (fmt == IF_T1_G) || (fmt == IF_T1_J2) || (fmt == IF_T1_J3) ||
            (fmt == IF_T2_C1) || (fmt == IF_T2_C2) || (fmt == IF_T2_C6) || (fmt == IF_T2_C7) || (fmt == IF_T2_C8) ||
            (fmt == IF_T2_H0) || (fmt == IF_T2_H1) || (fmt == IF_T2_K1) || (fmt == IF_T2_K4) || (fmt == IF_T2_L0) ||
@@ -3379,6 +3418,12 @@ void emitter::emitIns_R_R_R(instruction ins,
 
         case INS_ldrexd:
         case INS_strexd:
+#ifdef TARGET_ARMV6
+            if (ins == INS_strexd)
+            {
+                NYI_ARMV6("strexd");
+            }
+#endif
             assert(insDoesNotSetFlags(flags));
             fmt = IF_T2_G1;
             sf  = INS_FLAGS_NOT_SET;
@@ -4136,6 +4181,7 @@ void emitter::emitIns_S_I(instruction ins, emitAttr attr, int varx, int offs, in
  */
 void emitter::emitIns_R_C(instruction ins, emitAttr attr, regNumber reg, CORINFO_FIELD_HANDLE fldHnd, int offs)
 {
+    NYI_ARMV6("Static field address");
     if (ins == INS_mov)
     {
         assert(!"Please use ins_Load() to select the correct instruction");
@@ -4257,6 +4303,7 @@ void emitter::emitIns_R_AR(instruction ins, emitAttr attr, regNumber ireg, regNu
 
 void emitter::emitIns_R_AI(instruction ins, emitAttr attr, regNumber ireg, ssize_t disp)
 {
+    NYI_ARMV6("Load from an absolute address");
     if (emitInsIsLoad(ins))
     {
         // We can use ireg to load the constant address,
@@ -4648,6 +4695,7 @@ void emitter::emitIns_J(instruction ins, BasicBlock* dst, bool keepShort)
 
 void emitter::emitIns_R_L(instruction ins, emitAttr attr, BasicBlock* dst, regNumber reg)
 {
+    NYI_ARMV6("Code label address");
     assert(dst->HasFlag(BBF_HAS_LABEL));
 
     insFormat     fmt = IF_NONE;
@@ -4730,6 +4778,7 @@ void emitter::emitIns_R_L(instruction ins, emitAttr attr, BasicBlock* dst, regNu
 
 void emitter::emitIns_R_D(instruction ins, emitAttr attr, unsigned offs, regNumber reg)
 {
+    NYI_ARMV6("Data label address");
     noway_assert((ins == INS_movw) || (ins == INS_movt));
 
     insFormat  fmt = IF_T2_N2;
@@ -4754,6 +4803,7 @@ void emitter::emitIns_R_D(instruction ins, emitAttr attr, unsigned offs, regNumb
 
 void emitter::emitIns_J_R(instruction ins, emitAttr attr, BasicBlock* dst, regNumber reg)
 {
+    NYI_ARMV6("cbz/cbnz");
     assert(dst->HasFlag(BBF_HAS_LABEL));
 
     insFormat fmt = IF_NONE;
@@ -4823,6 +4873,8 @@ void emitter::emitIns_J_R(instruction ins, emitAttr attr, BasicBlock* dst, regNu
 
 void emitter::emitIns_Call(const EmitCallParams& params)
 {
+    NYI_ARMV6("Calls");
+
     /* Sanity check the arguments depending on callType */
 
     assert(params.callType < EC_COUNT);

@@ -126,6 +126,12 @@ void Compiler::unwindGetFuncLocations(FuncInfoDsc*             func,
 
 void Compiler::createCfiCode(FuncInfoDsc* func, UNATIVE_OFFSET codeOffset, UCHAR cfiOpcode, short dwarfReg, INT offset)
 {
+#ifdef TARGET_ARMV6
+    if (static_cast<UCHAR>(codeOffset) != codeOffset)
+    {
+        NYI_ARMV6("Prolog unwind code beyond 255 bytes");
+    }
+#endif
     noway_assert(static_cast<UCHAR>(codeOffset) == codeOffset);
     CFI_CODE cfiEntry(static_cast<UCHAR>(codeOffset), cfiOpcode, dwarfReg, offset);
     func->cfiCodes->push_back(cfiEntry);

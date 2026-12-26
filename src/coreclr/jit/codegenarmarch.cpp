@@ -601,6 +601,8 @@ void CodeGen::genSetGSSecurityCookie(regNumber initReg, bool* pInitRegZeroed)
         return;
     }
 
+    NYI_ARMV6("GS cookie");
+
     if (m_compiler->gsGlobalSecurityCookieAddr == nullptr)
     {
         noway_assert(m_compiler->gsGlobalSecurityCookieVal != 0);
@@ -629,6 +631,7 @@ void CodeGen::genSetGSSecurityCookie(regNumber initReg, bool* pInitRegZeroed)
 //
 void CodeGen::genEmitGSCookieCheck(bool tailCall)
 {
+    NYI_ARMV6("GS cookie");
     noway_assert(m_compiler->gsGlobalSecurityCookieAddr || m_compiler->gsGlobalSecurityCookieVal);
 
     // We need two temporary registers, to load the GS cookie values and compare them. We can't use

@@ -125,6 +125,7 @@ bool CodeGen::genStackPointerAdjustment(ssize_t spDelta, regNumber tmpReg)
 //
 void CodeGen::genCallFinally(BasicBlock* block)
 {
+    NYI_ARMV6("Call to a finally");
     assert(block->KindIs(BBJ_CALLFINALLY));
 
     BasicBlock* const nextBlock = block->Next();
@@ -428,6 +429,7 @@ void CodeGen::genCodeForBinary(GenTreeOp* treeNode)
 //
 void CodeGen::genLclHeap(GenTree* tree)
 {
+    NYI_ARMV6("localloc");
     assert(tree->OperIs(GT_LCLHEAP));
     assert(m_compiler->compLocallocUsed);
 
@@ -679,6 +681,7 @@ BAILOUT:
 //
 void CodeGen::genTableBasedSwitch(GenTree* treeNode)
 {
+    NYI_ARMV6("Switch");
     genConsumeOperands(treeNode->AsOp());
     regNumber idxReg  = treeNode->AsOp()->gtOp1->GetRegNum();
     regNumber baseReg = treeNode->AsOp()->gtOp2->GetRegNum();
@@ -702,6 +705,7 @@ void CodeGen::genNonLocalJmp(GenTreeUnOp* tree)
 //
 void CodeGen::genJumpTable(GenTree* treeNode)
 {
+    NYI_ARMV6("Jump table");
     unsigned jmpTabBase = genEmitJumpTable(treeNode, false);
     genMov32RelocatableDataLabel(jmpTabBase, treeNode->GetRegNum());
 
@@ -716,6 +720,7 @@ void CodeGen::genJumpTable(GenTree* treeNode)
 //
 void CodeGen::genAsyncResumeInfo(GenTreeVal* treeNode)
 {
+    NYI_ARMV6("Async resume info");
     CORINFO_FIELD_HANDLE fieldOffs = genEmitAsyncResumeInfo((unsigned)treeNode->gtVal1);
     assert(m_compiler->eeIsJitDataOffs(fieldOffs));
     genMov32RelocatableDataLabel(m_compiler->eeGetJitDataOffs(fieldOffs), treeNode->GetRegNum());
@@ -1196,6 +1201,7 @@ void CodeGen::genCodeForDivMod(GenTreeOp* tree)
 //
 void CodeGen::genCkfinite(GenTree* treeNode)
 {
+    NYI_ARMV6("ckfinite");
     assert(treeNode->OperIs(GT_CKFINITE));
 
     emitter*  emit       = GetEmitter();
@@ -1597,6 +1603,8 @@ void CodeGen::genFloatToIntCast(GenTree* treeNode)
 //
 void CodeGen::genEmitHelperCall(unsigned helper, int argSize, emitAttr retSize, regNumber callTargetReg /*= REG_NA */)
 {
+    NYI_ARMV6("Helper call");
+
     // Can we call the helper function directly
 
     void *addr = NULL, **pAddr = NULL;
@@ -1686,6 +1694,8 @@ void CodeGen::genProfilingEnterCallback(regNumber initReg, bool* pInitRegZeroed)
         return;
     }
 
+    NYI_ARMV6("Profiler enter hook");
+
     // On Arm arguments are prespilled on stack, which frees r0-r3.
     // For generating Enter callout we would need two registers and one of them has to be r0 to pass profiler handle.
     // The call target register could be any free register.
@@ -1735,6 +1745,8 @@ void CodeGen::genProfilingLeaveCallback(unsigned helper)
     {
         return;
     }
+
+    NYI_ARMV6("Profiler leave hook");
 
     m_compiler->info.compProfilerCallback = true;
 
@@ -2078,6 +2090,7 @@ void CodeGen::genFreeLclFrame(unsigned frameSize, /* IN OUT */ bool* pUnwindStar
  */
 void CodeGen::genMov32RelocatableDisplacement(BasicBlock* block, regNumber reg)
 {
+    NYI_ARMV6("Relocatable address");
     GetEmitter()->emitIns_R_L(INS_movw, EA_4BYTE_DSP_RELOC, block, reg);
     GetEmitter()->emitIns_R_L(INS_movt, EA_4BYTE_DSP_RELOC, block, reg);
 
@@ -2093,6 +2106,7 @@ void CodeGen::genMov32RelocatableDisplacement(BasicBlock* block, regNumber reg)
  */
 void CodeGen::genMov32RelocatableDataLabel(unsigned value, regNumber reg)
 {
+    NYI_ARMV6("Relocatable address");
     GetEmitter()->emitIns_R_D(INS_movw, EA_HANDLE_CNS_RELOC, value, reg);
     GetEmitter()->emitIns_R_D(INS_movt, EA_HANDLE_CNS_RELOC, value, reg);
 
@@ -2108,6 +2122,7 @@ void CodeGen::genMov32RelocatableDataLabel(unsigned value, regNumber reg)
  */
 void CodeGen::genMov32RelocatableImmediate(emitAttr size, BYTE* addr, regNumber reg)
 {
+    NYI_ARMV6("Relocatable address");
     _ASSERTE(EA_IS_RELOC(size));
 
     GetEmitter()->emitIns_MovRelocatableImmediate(INS_movw, size, reg, addr);
@@ -2194,6 +2209,8 @@ regMaskTP CodeGen::genPrespilledUnmappedRegs()
 //
 void CodeGen::instGen_MemoryBarrier(BarrierKind barrierKind)
 {
+    NYI_ARMV6("Memory barrier");
+
 #ifdef DEBUG
     if (JitConfig.JitNoMemoryBarriers() == 1)
     {
@@ -2327,6 +2344,8 @@ void CodeGen::genPopCalleeSavedRegisters(bool jmpEpilog)
 
 void CodeGen::genFuncletProlog(BasicBlock* block)
 {
+    NYI_ARMV6("Funclets");
+
 #ifdef DEBUG
     if (verbose)
         printf("*************** In genFuncletProlog()\n");
@@ -2367,6 +2386,8 @@ void CodeGen::genFuncletProlog(BasicBlock* block)
 
 void CodeGen::genFuncletEpilog(BasicBlock* /* block */)
 {
+    NYI_ARMV6("Funclets");
+
 #ifdef DEBUG
     if (verbose)
         printf("*************** In genFuncletEpilog()\n");
@@ -2420,6 +2441,8 @@ void CodeGen::genCaptureFuncletPrologEpilogInfo()
 {
     if (!m_compiler->ehAnyFunclets())
         return;
+
+    NYI_ARMV6("Funclets");
 
     assert(isFramePointerUsed());
 

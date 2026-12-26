@@ -2921,6 +2921,11 @@ void Compiler::compInitOptions(JitFlags* jitFlags)
 #elif defined(ARM_SOFTFP) && defined(TARGET_ARM)
     // Armel is unconditionally enabled in the JIT. Verify that the VM side agrees.
     assert(jitFlags->IsSet(JitFlags::JIT_FLAG_SOFTFP_ABI));
+#elif defined(TARGET_ARMV6)
+    if (jitFlags->IsSet(JitFlags::JIT_FLAG_SOFTFP_ABI))
+    {
+        NO_WAY("The ARMv6 JIT only supports the hard-float ABI");
+    }
 #elif defined(TARGET_ARM)
     assert(!jitFlags->IsSet(JitFlags::JIT_FLAG_SOFTFP_ABI));
 #endif // CONFIGURABLE_ARM_ABI

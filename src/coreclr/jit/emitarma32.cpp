@@ -407,6 +407,13 @@ void emitter::emitA32CheckSelection(instrDesc* id)
             NYI_ARMV6("Direct call");
             break;
 
+        case IF_T2_VLDST:
+            if (id->idReg2() == REG_PC)
+            {
+                NYI_ARMV6("PC-relative load");
+            }
+            break;
+
         default:
             break;
     }
@@ -732,7 +739,10 @@ emitter::code_t emitter::emitA32EncodeLoadStore(instrDesc* id, code_t code)
     {
         code |= (1 << 21);
     }
-    assert(insOptsNone(opt) || (rt != rn));
+    if (!insOptsNone(opt) && (rt == rn))
+    {
+        NO_WAY("A32 load/store with writeback of the transferred register");
+    }
 
     return code | insEncodeRegA32_N(rn) | insEncodeRegA32_D(rt);
 }
@@ -783,6 +793,12 @@ emitter::code_t emitter::emitA32EncodeLoadStoreMultiple(instrDesc* id, code_t co
 
     if ((ins == INS_push) || (ins == INS_pop))
     {
+        // Pushing or popping SP transfers the base register that is written back, which is UNPREDICTABLE.
+        if ((regList & (1u << REG_SP)) != 0)
+        {
+            NO_WAY("A32 push/pop with SP in the register list");
+        }
+
         if (BitOperations::PopCount(regList) == 1)
         {
             // Assemblers write PUSH and POP of a single register as "str Rt, [sp, #-4]!" and
@@ -936,6 +952,18 @@ emitter::code_t emitter::emitA32EncodeVfp(instrDesc* id, code_t code)
 }
 
 //------------------------------------------------------------------------
+// a32CheckNotPC: Fail the compile if PC is an operand of an instruction for which A32 makes that
+// UNPREDICTABLE: the multiplies, extends, saturations, CLZ and the exclusive loads.
+//
+static void a32CheckNotPC(regNumber reg1, regNumber reg2, regNumber reg3 = REG_NA, regNumber reg4 = REG_NA)
+{
+    if ((reg1 == REG_PC) || (reg2 == REG_PC) || (reg3 == REG_PC) || (reg4 == REG_PC))
+    {
+        NO_WAY("PC operand in an A32 instruction that does not allow it");
+    }
+}
+
+//------------------------------------------------------------------------
 // emitOutputInstrA32: Write the A32 encoding of an instruction.
 //
 // Arguments:
@@ -976,7 +1004,10 @@ size_t emitter::emitOutputInstrA32(insGroup* ig, instrDesc* id, BYTE** pDst)
 
         case A32_BR:
             assert(id->idGCref() == GCT_NONE);
-            assert(id->idIsBound());
+            if (((fmt != IF_T2_J1) && (fmt != IF_T2_J2)) || !id->idIsBound())
+            {
+                NO_WAY("A32 branch that is not to a bound label");
+            }
             *pDst = emitOutputLJ(ig, dst, id);
             return sz;
 
@@ -1000,6 +1031,7 @@ size_t emitter::emitOutputInstrA32(insGroup* ig, instrDesc* id, BYTE** pDst)
             int rotation = (fmt == IF_T2_C6) ? (int)emitGetInsSC(id) : 0;
             assert((fmt == IF_T1_E) || (fmt == IF_T2_C6));
             assert((rotation & 0x18) == rotation);
+            a32CheckNotPC(id->idReg1(), id->idReg2());
             code |= insEncodeRegA32_D(id->idReg1()) | insEncodeRegA32_M(id->idReg2()) | ((code_t)(rotation >> 3) << 10);
             break;
         }
@@ -1010,6 +1042,7 @@ size_t emitter::emitOutputInstrA32(insGroup* ig, instrDesc* id, BYTE** pDst)
                 // A32 MUL computes Rd = Rm * Rs; "muls Rdm, Rn" is the Thumb-1 form of the same.
                 assert((fmt == IF_T1_E) || (fmt == IF_T2_C5));
                 regNumber rs = (fmt == IF_T1_E) ? id->idReg1() : id->idReg3();
+                a32CheckNotPC(id->idReg1(), id->idReg2(), rs);
                 code |= insEncodeRegA32_N(id->idReg1()) | insEncodeRegA32_M(id->idReg2()) | insEncodeRegA32_S(rs);
                 code |= insEncodeSetFlags(id->idInsFlags());
             }
@@ -1017,6 +1050,7 @@ size_t emitter::emitOutputInstrA32(insGroup* ig, instrDesc* id, BYTE** pDst)
             {
                 // "mla Rd, Rn, Rm, Ra"
                 assert((ins == INS_mla) && (fmt == IF_T2_F2));
+                a32CheckNotPC(id->idReg1(), id->idReg2(), id->idReg3(), id->idReg4());
                 code |= insEncodeRegA32_N(id->idReg1()) | insEncodeRegA32_M(id->idReg2());
                 code |= insEncodeRegA32_S(id->idReg3()) | insEncodeRegA32_D(id->idReg4());
             }
@@ -1025,7 +1059,11 @@ size_t emitter::emitOutputInstrA32(insGroup* ig, instrDesc* id, BYTE** pDst)
         case A32_MULL:
             // "smull RdLo, RdHi, Rn, Rm"
             assert(fmt == IF_T2_F1);
-            assert(id->idReg1() != id->idReg2());
+            a32CheckNotPC(id->idReg1(), id->idReg2(), id->idReg3(), id->idReg4());
+            if (id->idReg1() == id->idReg2())
+            {
+                NO_WAY("A32 long multiply with the same register for both halves");
+            }
             code |= insEncodeRegA32_D(id->idReg1()) | insEncodeRegA32_N(id->idReg2());
             code |= insEncodeRegA32_M(id->idReg3()) | insEncodeRegA32_S(id->idReg4());
             break;
@@ -1036,12 +1074,14 @@ size_t emitter::emitOutputInstrA32(insGroup* ig, instrDesc* id, BYTE** pDst)
             int imm = (int)emitGetInsSC(id);
             assert(fmt == IF_T2_D0);
             assert((imm >> 5) == 0);
+            a32CheckNotPC(id->idReg1(), id->idReg2());
             code |= ((code_t)(imm & 0x1F) << 16) | insEncodeRegA32_D(id->idReg1()) | insEncodeRegA32_M(id->idReg2());
             break;
         }
 
         case A32_CLZ:
             assert(fmt == IF_T2_C10);
+            a32CheckNotPC(id->idReg1(), id->idReg2());
             code |= insEncodeRegA32_D(id->idReg1()) | insEncodeRegA32_M(id->idReg2());
             break;
 
@@ -1051,12 +1091,14 @@ size_t emitter::emitOutputInstrA32(insGroup* ig, instrDesc* id, BYTE** pDst)
                 case INS_ldrex:
                     // emitIns_R_R_I gives ldrex the format of a load with an offset, which A32 requires to be 0.
                     assert((fmt == IF_T2_H0) && (emitGetInsSC(id) == 0));
+                    a32CheckNotPC(id->idReg1(), id->idReg2());
                     code |= insEncodeRegA32_N(id->idReg2()) | insEncodeRegA32_D(id->idReg1());
                     break;
 
                 case INS_ldrexb:
                 case INS_ldrexh:
                     assert(fmt == IF_T2_E1);
+                    a32CheckNotPC(id->idReg1(), id->idReg2());
                     code |= insEncodeRegA32_N(id->idReg2()) | insEncodeRegA32_D(id->idReg1());
                     break;
 

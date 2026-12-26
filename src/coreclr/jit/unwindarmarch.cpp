@@ -149,6 +149,9 @@ void Compiler::unwindBegProlog()
     }
 #endif // FEATURE_CFI_SUPPORT
 
+    // The Windows ARM unwind codes describe Thumb-2 instructions.
+    NYI_ARMV6("Windows unwind info");
+
     FuncInfoDsc* func = funCurrentFunc();
 
     // There is only one prolog for a function/funclet, and it comes first. So now is
