@@ -77,8 +77,8 @@ two artifacts to the repository named in `bookworm.image`:
 tarball, and the same tag with `-sources`, holding the sources, copyright files and
 manifests. Set `SYSROOT_LAYER` in `bookworm.image` to the layer digest from the run's
 summary; `fetch-sysroot.sh armv6` then downloads that layer instead of running the
-recipe. A new GHCR package is private until its visibility is changed once in the
-package settings.
+recipe. The package is linked to the repository that publishes it and has the same
+visibility, so a public fork publishes a public package.
 
 The kit does not use `eng/common/cross/build-rootfs.sh`: it no longer has an armv6
 target, it needs root, chroot and binfmt (or Python modules the dev image lacks), it

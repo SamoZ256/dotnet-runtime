@@ -9,4 +9,4 @@ IMAGE_SHA256=5219cb99f15d379618576af7b8b71ab19e3825ceb952e8357d8ebecacc381fc6
 # is the digest of its layer, the SHA-256 of the tarball build-sysroot.sh writes. While it is
 # empty, fetch-sysroot.sh builds the sysroot from the recipe instead.
 SYSROOT_REPOSITORY=ghcr.io/samoz256/armv6-sysroot
-SYSROOT_LAYER=
+SYSROOT_LAYER=07b701257fd379b043787bb33e592d4af61443503d66034325bc3286353c6909
