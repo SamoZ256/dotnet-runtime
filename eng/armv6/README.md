@@ -236,3 +236,58 @@ cd /work/runtime/artifacts/bin
 /kit/scripts/libs-native-harness.sh armv7 \
   microsoft.netcore.app.runtime.linux-arm/Release/runtimes/linux-arm/native coreclr/linux.arm.Release/aotsdk
 ```
+
+## Method corpus (M2)
+
+The A32 JIT is tested on single methods compiled by the linux-arm ILC of `build-runtime.sh
+armv7` (or the `artifacts/bin` named by `M2_LINUX_ARM_BIN`), which loads the JIT under test
+with `--jitpath`. `m2/corpus/build.sh` builds the inputs into `/work/m2`:
+
+- the CodeGenBringUpTests files listed in `m2/corpus/bringup.txt`, compiled unchanged with
+  stubs of the xunit attributes (`m2/corpus/Xunit.cs`); files that define the same type name
+  go into an assembly of their own;
+- `Stress.cs`, written by `m2/corpus/stress.py` with the seed `M2_SEED` (default 1):
+  constants of one to four rotated 8-bit chunks, ALU and compare immediates around the
+  rotated-imm8 limits, loads and stores beyond the halfword and word offset limits, int64
+  carry chains, constant shifts, every compare condition, narrow arguments and results, and
+  VFPv2 arithmetic and conversions;
+- `manifest.tsv`, `m2/corpus/bringup.tsv` followed by the generated rows: one row per method
+  with its signature, its expected status and its input vectors (`m2/corpus/manifest.py`
+  describes the columns). `ok` methods must compile to relocation-free code, `nyi:<reason>`
+  ones must fail explicitly in the ARMv6 JIT, and `skip:<reason>` ones cannot be selected
+  by ILC;
+- the host oracle, `m2/oracle/Oracle.cs`, built for the runtime of the repository's SDK. It
+  lists the corpus methods with the IL features that make a method `nyi` in M2 (calls,
+  statics, arrays, throws, EH, switch, checked arithmetic, integer division and remainder,
+  long multiplication, variable long shifts, long/floating-point conversions), which
+  `manifest.py check` compares with the manifest, and computes the expected results.
+
+`m2/methods.sh --mode armv6|armv7 --jit CHECKED_JIT [--release-jit RELEASE_JIT]` compiles
+every row at MinOpts and with `-O` and checks the code of each method (`m2/methods.py`): the
+compile status the manifest expects, optimized code with `-O`, a complete decode by
+llvm-mc that reassembles to the same bytes, the ISA gate (armv6), the JIT's disassembly
+against the decoder's after normalizing the mnemonics, GC and CFI offsets on instruction
+boundaries, CFA adjustments that match the prolog, and the same bytes from the Release JIT.
+`armv6` expects A32 code from `clrjit_unix_armv6_<host>`; `armv7` is the control with
+`clrjit_universal_arm_<host>`, which compiles every row. Results go to
+`/work/m2/methods/MODE/results.jsonl`.
+
+`m2/exec/run.sh --mode armv6|armv7` maps the code of every compiled `ok` method into the C
+harness in `m2/exec`, calls it through `shim.S` with the AAPCS-VFP convention on the
+oracle's vectors (IL_Conformance-style boundary values and seeded random ones) under
+`arm1176` or `cortex-a7`, and requires the oracle's results and preserved r4-r11, d8-d15,
+FPSCR control bits, sp and caller memory. A self-test first checks that the harness catches
+each of these faults.
+
+To add a corpus method, add it to `stress.py`, or add its file to `bringup.txt` and append
+the rows that `manifest.py draft /work/m2/corpus/methods.jsonl ASSEMBLY` prints for it to
+`bringup.tsv` after reviewing their status.
+
+The ARMv7 control on an arm64 host, after `build-runtime.sh armv7` with `CONFIG=Release`
+and `CONFIG=Checked`:
+
+```bash
+/kit/m2/methods.sh --mode armv7 \
+  --jit /work/runtime/artifacts/bin/coreclr/linux.arm.Checked/arm64/libclrjit_universal_arm_arm64.so
+/kit/m2/exec/run.sh --mode armv7
+```
