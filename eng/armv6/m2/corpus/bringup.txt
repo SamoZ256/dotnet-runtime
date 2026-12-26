@@ -1,0 +1,164 @@
+# src/tests/JIT/CodeGenBringUpTests files compiled into the M2 corpus, one per line,
+# optionally followed by the assembly to compile them into (default BringUp). Files that
+# define the same type name go into an assembly of their own, so that every file is
+# compiled unchanged. LocallocLarge.cs is left out: it needs TestLibrary.
+Add1.cs
+addref.cs	BringUp.addref
+And1.cs
+AndRef.cs	BringUp.AndRef
+Args4.cs
+Args5.cs
+Array1.cs
+Array2.cs
+Array3.cs
+Array4.cs
+ArrayExc.cs
+ArrayJagged.cs
+ArrayMD1.cs
+ArrayMD2.cs
+ArrayObj.cs
+AsgAdd1.cs
+AsgAnd1.cs
+AsgOr1.cs
+AsgSub1.cs
+AsgXor1.cs
+BinaryRMW.cs
+Call1.cs
+CastThenBinop.cs
+CnsBool.cs
+CnsLng1.cs
+DblAdd.cs
+DblAddConst.cs
+DblArea.cs
+DblArray.cs
+DblAvg2.cs
+DblAvg6.cs
+DblCall1.cs
+DblCall2.cs
+DblDist.cs
+DblDiv.cs
+DblDivConst.cs
+DblFillArray.cs
+DblMul.cs
+DblMulConst.cs
+DblNeg.cs
+DblRem.cs
+DblRoots.cs
+DblSub.cs
+DblSubConst.cs
+DblVar.cs
+div1.cs	BringUp.div1
+div2.cs	BringUp.div2
+DivConst.cs	BringUp.DivConst
+divref.cs	BringUp.divref
+Eq1.cs
+FactorialRec.cs
+FibLoop.cs
+FiboRec.cs
+FPAdd.cs
+FPAddConst.cs
+FPArea.cs
+FPArray.cs
+FPAvg2.cs
+FPAvg6.cs
+FPCall1.cs
+FPCall2.cs
+FPConvDbl2Lng.cs
+FPConvF2F.cs
+FPConvF2I.cs
+FPConvF2Lng.cs
+FPConvI2F.cs
+FPDist.cs
+FPDiv.cs
+FPDivConst.cs
+FPError.cs
+FPFillArray.cs
+FPMath.cs
+FPMul.cs
+FPMulConst.cs
+FPNeg.cs
+FPRem.cs
+FPRoots.cs
+FPSmall.cs
+FPSub.cs
+FPSubConst.cs
+FPVar.cs
+Gcd.cs
+Ge1.cs
+Gt1.cs
+Ind1.cs
+InitObj.cs
+InstanceCalls.cs
+IntArraySum.cs
+IntConv.cs
+Jmp1.cs
+JTrue1.cs
+JTrueEqDbl.cs
+JTrueEqFP.cs
+JTrueEqInt1.cs
+JTrueGeDbl.cs
+JTrueGeFP.cs
+JTrueGeInt1.cs
+JTrueGtDbl.cs
+JTrueGtFP.cs
+JTrueGtInt1.cs
+JTrueLeDbl.cs
+JTrueLeFP.cs
+JTrueLeInt1.cs
+JTrueLtDbl.cs
+JTrueLtFP.cs
+JTrueLtInt1.cs
+JTrueNeDbl.cs
+JTrueNeFP.cs
+JTrueNeInt1.cs
+Le1.cs
+LeftShift.cs
+LngConv.cs
+Localloc.cs
+LocallocB_N_PSP.cs
+LocallocB_N.cs
+LocallocCnstB1_PSP.cs
+LocallocCnstB1.cs
+LocallocCnstB117_PSP.cs
+LocallocCnstB117.cs
+LocallocCnstB32_Loop.cs
+LocallocCnstB5_PSP.cs
+LocallocCnstB5.cs
+LocallocCnstB5001_PSP.cs
+LocallocCnstB5001.cs
+LongArgsAndReturn.cs
+Lt1.cs
+ModConst.cs
+mul1.cs	BringUp.mul1
+mul2.cs	BringUp.mul2
+mul3.cs	BringUp.mul3
+mul4.cs	BringUp.mul4
+Ne1.cs
+NegRMW.cs
+NestedCall.cs
+NotAndNeg.cs
+NotRMW.cs
+ObjAlloc.cs	BringUp.ObjAlloc
+OpMembersOfStructLocal.cs	BringUp.OpMembersOfStructLocal
+Or1.cs
+OrRef.cs	BringUp.OrRef
+RecursiveTailCall.cs
+rem1.cs	BringUp.rem1
+RightShiftRef.cs
+Rotate.cs
+Shift.cs
+StaticCalls.cs
+StaticValueField.cs
+struct16args.cs	BringUp.struct16args
+StructFldAddr.cs
+StructInstMethod.cs	BringUp.StructInstMethod
+StructReturn.cs
+Sub1.cs
+SubRef.cs	BringUp.SubRef
+Swap.cs
+Switch.cs
+UDivConst.cs
+UModConst.cs
+Unbox.cs
+Xor1.cs
+XorRef.cs	BringUp.XorRef
