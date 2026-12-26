@@ -4,7 +4,8 @@
   manifest.py check MANIFEST LISTING   every listed method has exactly one row and every row
                                        matches a listed method; rows ILC can select are the
                                        first overload; 'ok' rows have none of the IL features
-                                       that M2 excludes
+                                       that M2 excludes, and the IL of a 'nyi' row has the one
+                                       its reason names
   manifest.py draft LISTING [ASSEMBLY...]
                                        prints rows for the listed methods (of the given
                                        assemblies) with the status the rules give, for review
@@ -16,9 +17,17 @@ Manifest columns, tab-separated, with a header line:
   type       assembly-qualified type name as ILC's --singlemethodtypename takes it
   method     method name
   signature  return(parameters), see Oracle.cs; 'instance ' for instance methods
-  status     ok | nyi:<reason> (the ARMv6 JIT must fail explicitly) | skip:<reason> (not
-             compiled: ILC cannot select the method, or fails on it with any JIT)
-  vectors    auto | range:LO..HI (integer arguments) | none:<reason> (compile only)
+  status     ok             compiles at MinOpts and with -O
+             ok:<why>       the same, although the IL has a feature that M2 excludes,
+                            because the JIT removes it at both levels
+             nyi:<reason>   the ARMv6 JIT fails at both levels with one of the NYI_ARMV6
+                            messages of NYI_MESSAGES[<reason>]
+             nyi:<reason>/ok  fails like that at MinOpts and compiles with -O, where the
+                            optimizer removes what the reason names
+             skip:<reason>  not compiled: ILC cannot select the method, or fails on it with
+                            any JIT
+  vectors    auto | range:LO..HI (integer arguments) | none:<reason> (compile only); the
+             harness runs the levels that compile
 """
 import json
 import sys
@@ -26,9 +35,46 @@ import sys
 COLUMNS = ["id", "type", "method", "signature", "status", "vectors"]
 # IL features that make a method fail in M2, in the order the status names them.
 EXCLUDED = ["call", "static", "array", "throw", "eh", "switch", "checked", "div", "rem", "lmul", "lshift", "lconv",
-            "localloc", "object"]
+            "localloc", "object", "volatile"]
+# The NYI_ARMV6 messages of the ARMv6 JIT (grep -rn NYI_ARMV6 src/coreclr/jit) that each 'nyi'
+# reason may fail with. The JIT stops at the first construct it cannot generate. Calls load
+# their target from a relocatable address; helpers are called through one too, or directly.
+HELPER_MESSAGES = ("Helper call", "Relocatable address", "Calls")
+NYI_MESSAGES = {
+    "call": ("Relocatable address", "Calls", "Direct call"),
+    "static": ("Static field address",) + HELPER_MESSAGES,
+    "array": HELPER_MESSAGES,
+    "throw": HELPER_MESSAGES,
+    "eh": ("Funclets", "Call to a finally"),
+    "switch": ("Switch", "Jump table"),
+    "checked": ("ckfinite",) + HELPER_MESSAGES,
+    "div": HELPER_MESSAGES,
+    "rem": HELPER_MESSAGES,
+    "lmul": HELPER_MESSAGES,
+    "lshift": HELPER_MESSAGES,
+    "lconv": HELPER_MESSAGES,
+    "localloc": ("localloc",),
+    "object": HELPER_MESSAGES,
+    "volatile": ("Memory barrier",),
+    # Helper calls the JIT adds itself, such as struct copies at MinOpts.
+    "helper": HELPER_MESSAGES,
+    # Frames of 4096 bytes or more.
+    "probe": ("Stack probe",),
+    # Frames with an unsafe buffer.
+    "gs": ("GS cookie",),
+}
 SCALARS = {"bool", "char", "int8", "uint8", "int16", "uint16", "int32", "uint32", "int64", "uint64", "float32",
            "float64"}
+OPTS = ("minopts", "fullopts")
+
+
+def level_status(status, opt):
+    """The status of a row at one optimization level: 'ok', 'nyi:<reason>' or 'skip:<reason>'."""
+    if status.startswith("ok:"):
+        return "ok"
+    if status.endswith("/ok"):
+        return status.removesuffix("/ok") if opt == "minopts" else "ok"
+    return status
 
 
 def read_manifest(path):
@@ -131,17 +177,23 @@ def check(rows, listing):
         status = row["status"]
         if status.startswith("skip:"):
             continue
-        if not (status == "ok" or status.startswith("nyi:")):
+        levels = {level_status(status, opt) for opt in OPTS}
+        nyi = [level.removeprefix("nyi:") for level in levels if level.startswith("nyi:")]
+        if not (status == "ok" or (status.startswith("ok:") and len(status) > 3)
+                or (nyi and levels <= {"ok", "nyi:" + nyi[0]})):
             errors.append(f"{where}: unknown status '{status}'")
-        reason = status.removeprefix("nyi:")
-        if reason in EXCLUDED and reason not in m["features"]:
-            errors.append(f"{where}: '{status}' but the IL has no {reason}")
+            continue
+        if nyi and nyi[0] not in NYI_MESSAGES:
+            errors.append(f"{where}: manifest.py has no NYI_ARMV6 messages for nyi:{nyi[0]}")
+        if nyi and nyi[0] in EXCLUDED and nyi[0] not in m["features"]:
+            errors.append(f"{where}: '{status}' but the IL has no {nyi[0]}")
         if m["overload"] != 1:
             errors.append(f"{where}: ILC selects the first overload of {row['method']}; mark this one 'skip:overload'")
         if status == "ok":
             bad = [f for f in EXCLUDED if f in m["features"]]
             if bad:
                 errors.append(f"{where}: 'ok' but the IL has {', '.join(bad)}")
+        if "ok" in levels:
             vectors = row["vectors"]
             if not (vectors == "auto" or vectors.startswith("range:") or vectors.startswith("none:")):
                 errors.append(f"{where}: unknown vectors '{vectors}'")

@@ -135,8 +135,9 @@ BLOCK_FIELDS = [
 BLOCK_SIZE = 8192
 
 # Struct locals whose fields lie beyond 255 or 4095 bytes from the frame base in MinOpts code.
-# Frames of 4096 bytes or more need the stack probe helper.
-LOCALS = [(400, 300, "ok"), (3000, 2900, "ok"), (5000, 4100, "nyi:probe"), (9000, 8800, "nyi:probe")]
+# Frames of 4096 bytes or more need the stack probe helper; with -O the struct is promoted and
+# the frame is small.
+LOCALS = [(400, 300, "ok"), (3000, 2900, "ok"), (5000, 4100, "nyi:probe/ok"), (9000, 8800, "nyi:probe/ok")]
 
 
 def frames(c):
@@ -161,6 +162,11 @@ def frames(c):
                 f"        return f.F{base} + f.F{base + 2} + f.F{base + 4} + f.F{base + 5} + f.F{base + 8}"
                 f" + (int)(f.F{base + 16} >> 17);\n    }}")
         c.method("Frames", f"Locals{size}", "int", [("int", "x")], body, status=status)
+    # A fixed buffer in a local makes the JIT protect the frame with a GS cookie.
+    c.structs.append("public unsafe struct Buffer16\n{\n    public fixed byte B[16];\n}\n")
+    c.method("Frames", "FixedBuffer", "int", [("int", "x")],
+             "{\n        Buffer16 b = default;\n        unsafe\n        {\n            b.B[x & 15] = 1;\n"
+             "            return b.B[3];\n        }\n    }", status="nyi:gs")
 
 
 def longs(c):

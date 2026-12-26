@@ -4,16 +4,17 @@ with -O, and checks the code the JIT produced. Run through methods.sh.
 
   methods.py --mode armv6|armv7 --jit CHECKED_JIT [--release-jit RELEASE_JIT] --out DIR
              --manifest TSV --corpus DIR --ilc ILC --aotsdk DIR --framework DIR [--gate GATE]
-             [--filter REGEX] [--jobs N] [--nyi-pattern REGEX]
+             [--filter REGEX] [--jobs N]
 
-Expected compile status: in armv6 mode, 'ok' rows must compile and 'nyi:' rows must fail
-explicitly (the failure output matches --nyi-pattern); in armv7 mode, where the JIT is the
-Thumb-2 one, every row must compile. 'skip:' rows are not compiled. Each compiled method
-must:
+Expected compile status, per optimization level (manifest.level_status): in armv6 mode, 'ok'
+methods must compile and 'nyi:<reason>' ones must fail with one of the NYI_ARMV6 messages that
+manifest.py lists for the reason (the Checked JIT prints it; the Release JIT must fail too);
+in armv7 mode, where the JIT is the Thumb-2 one, everything must compile. 'skip:' rows are not
+compiled. Each compiled method must:
   - be the method the manifest names, with its signature;
   - report optimized code with -O and MinOpts code without it;
-  - be relocation-free if its row is 'ok', with the same bytes in the ILC object as in
-    JitRawHexCode;
+  - be relocation-free if it is 'ok' at its level, with the same bytes in the ILC object as
+    in JitRawHexCode;
   - decode completely (armv6: A32 for ARM1176 with VFPv2; armv7: Thumb-2) and reassemble
     to the same bytes;
   - armv6 only: pass the ISA gate, wrapped as .inst words;
@@ -378,7 +379,10 @@ class Context:
     def __init__(self, args):
         self.args = args
         self.gate = load_gate_module(args.gate)
-        self.nyi = re.compile(args.nyi_pattern)
+
+
+# How a Checked JIT reports NYI_ARMV6("message") through ILC.
+NYI_ARMV6 = re.compile(r"NYI_ARMV6: ([^'\n]+)")
 
 
 def ilc(ctx, row, opt, jit, workdir, checked):
@@ -410,9 +414,10 @@ def ilc(ctx, row, opt, jit, workdir, checked):
 def check_method(ctx, row, opt):
     mode = ctx.args.mode
     workdir = os.path.join(ctx.args.out, "rows", safe_name(row["id"]), opt)
-    result = {"id": row["id"], "opt": opt, "mode": mode, "status": row["status"], "errors": [], "notes": []}
+    status = manifest.level_status(row["status"], opt)
+    result = {"id": row["id"], "opt": opt, "mode": mode, "status": status, "errors": [], "notes": []}
     errors, notes = result["errors"], result["notes"]
-    expect_compile = mode == "armv7" or row["status"] == "ok"
+    expect_compile = mode == "armv7" or status == "ok"
 
     rc, log, text, code = ilc(ctx, row, opt, ctx.args.jit, workdir, checked=True)
     try:
@@ -423,21 +428,25 @@ def check_method(ctx, row, opt):
     compiled = rc == 0 and bool(code) and len(headers) == 1
     result["compiled"] = compiled
     if not compiled:
-        explicit = [line for line in (log + "\n" + text).splitlines() if ctx.nyi.search(line)]
-        reported = [line for line in log.splitlines() if re.match(r"\s*(Error|error|Unhandled exception)", line)]
+        nyi = NYI_ARMV6.findall(log + "\n" + text) if mode == "armv6" else []
+        reported = [line for line in log.splitlines()
+                    if re.match(r"\s*(ILC: )?(Assertion failed|Error|error|Unhandled exception)", line)]
         last = [line for line in log.splitlines() if line.strip()][-1:]
-        result["failure"] = (explicit or reported or last or [""])[0].strip()[:300]
+        result["failure"] = f"NYI_ARMV6: {nyi[0]}" if nyi else (reported or last or [""])[0].strip()[:300]
+        reason = status.removeprefix("nyi:")
         if expect_compile:
             errors.append(f"did not compile (ILC exit status {rc}): {result['failure']}")
-        elif not explicit:
-            errors.append(f"failed without an explicit NYI (ILC exit status {rc}): {result['failure']}")
+        elif not nyi:
+            errors.append(f"failed without NYI_ARMV6 (ILC exit status {rc}): {result['failure']}")
+        elif nyi[0] not in manifest.NYI_MESSAGES.get(reason, ()):
+            errors.append(f"failed with '{result['failure']}', which manifest.py does not list for nyi:{reason}")
         if ctx.args.release_jit:
             rrc, rlog, rtext, _ = ilc(ctx, row, opt, ctx.args.release_jit, workdir, checked=False)
             if rrc == 0 and "; Assembly listing for method" in rtext:
                 errors.append("the Release JIT compiled what the Checked JIT rejected")
         return result
     if not expect_compile:
-        errors.append(f"compiled, but the manifest expects {row['status']}")
+        errors.append(f"compiled, but the manifest expects {status}")
 
     name, tier = headers[0]
     result["tier"] = tier
@@ -459,7 +468,7 @@ def check_method(ctx, row, opt):
     try:
         object_code, relocations = method_in_object(ctx.gate, os.path.join(workdir, "checked.o"))
         result["relocations"] = relocations
-        if row["status"] == "ok":
+        if status == "ok":
             if relocations:
                 errors.append(f"{relocations} relocations in an 'ok' method")
             elif object_code != code:
@@ -575,8 +584,6 @@ def main():
                                                        "armv6-isa-check.py"))
     parser.add_argument("--filter", help="only rows whose id matches this regular expression")
     parser.add_argument("--jobs", type=int, default=os.cpu_count())
-    parser.add_argument("--nyi-pattern", default=r"NYI",
-                        help="regular expression that an explicit compile failure prints")
     args = parser.parse_args()
     args.jit = os.path.abspath(args.jit)
     args.release_jit = os.path.abspath(args.release_jit) if args.release_jit else None

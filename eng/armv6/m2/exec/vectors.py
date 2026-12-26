@@ -124,8 +124,10 @@ def vector_line(index, params, args):
     return " ".join(fields)
 
 
-def executable_rows(rows, expected):
-    return [r for r in rows if r["status"] == "ok" and not r["vectors"].startswith("none:") and r["id"] in expected]
+def executable_methods(rows, expected):
+    """(row, opt) for each level at which a row compiles, if the harness can pass its vectors."""
+    return [(r, opt) for r in rows for opt in OPTS if manifest.level_status(r["status"], opt) == "ok"
+            and not r["vectors"].startswith("none:") and r["id"] in expected]
 
 
 def method_results(methods):
@@ -145,20 +147,19 @@ def write_jobs(args):
     thumb = 1 if args.mode == "armv7" else 0
     count = 0
     with open(args.jobs, "w") as out:
-        for row in executable_rows(rows, expected):
+        for row, opt in executable_methods(rows, expected):
             params, _ = manifest.parameters(row["signature"])
-            for opt in OPTS:
-                r = compiled.get((row["id"], opt))
-                path = os.path.join(args.methods, "rows", safe_name(row["id"]), opt, "checked.hex")
-                if not r or not r.get("compiled") or not os.path.exists(path):
-                    continue
-                with open(path) as f:
-                    code = f.read().strip()
-                out.write(f"M {row['id']} {opt} {thumb} {code}\n")
-                for i, v in enumerate(expected[row["id"]]["vectors"]):
-                    out.write(vector_line(i, params, v["args"]) + "\n")
-                out.write("E\n")
-                count += 1
+            r = compiled.get((row["id"], opt))
+            path = os.path.join(args.methods, "rows", safe_name(row["id"]), opt, "checked.hex")
+            if not r or not r.get("compiled") or not os.path.exists(path):
+                continue
+            with open(path) as f:
+                code = f.read().strip()
+            out.write(f"M {row['id']} {opt} {thumb} {code}\n")
+            for i, v in enumerate(expected[row["id"]]["vectors"]):
+                out.write(vector_line(i, params, v["args"]) + "\n")
+            out.write("E\n")
+            count += 1
     print(f"{count} methods in {args.jobs}")
 
 
@@ -229,8 +230,7 @@ def compare(args):
         if r["vectors"] != wanted:
             r["errors"].append(f"{r['vectors']} of {wanted} vectors ran")
         r.pop("done", None)
-    missing = [(r["id"], opt) for r in executable_rows(rows.values(), expected) for opt in OPTS
-               if (r["id"], opt) not in jobs]
+    missing = [(r["id"], opt) for r, opt in executable_methods(rows.values(), expected) if (r["id"], opt) not in jobs]
     os.makedirs(args.out, exist_ok=True)
     failed = 0
     with open(os.path.join(args.out, "results.jsonl"), "w") as f:

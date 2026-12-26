@@ -6,9 +6,9 @@
 #
 # armv6 runs the A32 code of the ARMv6 JIT on arm1176 with a harness built by armv6-cc;
 # armv7 runs the Thumb-2 code of the linux-arm JIT (entry address with bit 0 set) on
-# cortex-a7 with a harness built like the M1 helpers control. Every 'ok' row of the
-# manifest whose vectors are not 'none:' runs at MinOpts and with -O. DIR defaults to
-# $WORK/m2/methods/MODE for the input and $WORK/m2/exec/MODE for the results.
+# cortex-a7 with a harness built like the M1 helpers control. Every row of the manifest
+# whose vectors are not 'none:' runs at each level at which it is 'ok' (MinOpts, -O). DIR
+# defaults to $WORK/m2/methods/MODE for the input and $WORK/m2/exec/MODE for the results.
 set -euo pipefail
 source "$(dirname "$0")/../../scripts/common.sh"
 source "$KIT/m2/paths.sh"

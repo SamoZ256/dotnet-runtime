@@ -5,7 +5,8 @@
 //   Oracle list ASSEMBLY...
 //       One JSON object per line for each method declared in ASSEMBLY.
 //   Oracle run MANIFEST CORPUS_DIR OUTPUT [SEED]
-//       Runs every 'ok' row of MANIFEST whose vectors are not 'none:...' on its input
+//       Runs every row of MANIFEST that compiles at some optimization level ('ok',
+//       'ok:...' or 'nyi:.../ok') and whose vectors are not 'none:...' on its input
 //       vectors and writes them with the results to OUTPUT (JSON). Values are the bit
 //       patterns of the managed values in hex: integers zero-extended to their width,
 //       floats as their IEEE encoding.
@@ -142,7 +143,9 @@ static class Oracle
         int errors = 0, methods = 0, vectors = 0;
         foreach (Row row in ReadManifest(manifestPath))
         {
-            if (row.Status != "ok" || row.Vectors.StartsWith("none", StringComparison.Ordinal))
+            bool compiles = row.Status == "ok" || row.Status.StartsWith("ok:", StringComparison.Ordinal) ||
+                            row.Status.EndsWith("/ok", StringComparison.Ordinal);
+            if (!compiles || row.Vectors.StartsWith("none", StringComparison.Ordinal))
                 continue;
             int comma = row.Type.LastIndexOf(',');
             string assemblyName = row.Type[(comma + 1)..].Trim();
@@ -237,10 +240,11 @@ static class Oracle
     }
 }
 
-// Finds the IL features that make the ARM32 JIT emit a call, a helper call, a relocation or
-// a throw block. A stack simulation gives the operand types where they matter: integer
-// division and remainder, long multiplications that are not widening, long shifts by a
-// variable count and conversions between long and floating point all become helper calls.
+// Finds the IL features that make the ARM32 JIT emit a call, a helper call, a relocation, a
+// throw block or a memory barrier. A stack simulation gives the operand types where they
+// matter: integer division and remainder, long multiplications that are not widening, long
+// shifts by a variable count and conversions between long and floating point all become
+// helper calls.
 static class IlScanner
 {
     enum Kind { I4, I8, F, Ptr, Other }
@@ -385,6 +389,8 @@ static class IlScanner
             if (feature != null)
                 features.Add(feature);
 
+            if (op == "volatile.")
+                features.Add("volatile");
             if (opcode.OpCodeType == OpCodeType.Prefix || op is "nop" or "break" or "ckfinite")
                 continue;
             if (op.StartsWith("ldarga", StringComparison.Ordinal) || op.StartsWith("ldloca", StringComparison.Ordinal))

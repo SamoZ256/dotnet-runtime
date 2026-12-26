@@ -21,7 +21,7 @@ while [[ $# -gt 0 ]]; do
     --jit) jit="$2"; shift 2;;
     --release-jit) extra+=(--release-jit "$2"); shift 2;;
     --out) out="$2"; shift 2;;
-    --filter|--jobs|--nyi-pattern) extra+=("$1" "$2"); shift 2;;
+    --filter|--jobs) extra+=("$1" "$2"); shift 2;;
     --no-build) build=0; shift;;
     *) usage;;
   esac
