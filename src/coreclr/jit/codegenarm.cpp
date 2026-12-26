@@ -209,6 +209,48 @@ void CodeGen::instGen_Set_Reg_To_Imm(emitAttr       size,
         {
             GetEmitter()->emitIns_R_I(INS_mov, size, reg, val32, flags);
         }
+#ifdef TARGET_ARMV6
+        else
+        {
+            // ARMv6 has no MOVW/MOVT. Build the value from modified immediate constants with MOV and ORR,
+            // or with MVN and BIC if its complement splits into fewer parts. None of these instructions
+            // sets the flags, and only the last one has the GC type of the value, so that the GC never
+            // sees a partial value.
+            unsigned chunks[4];
+            unsigned count = emitter::emitA32SplitImm((unsigned)val32, chunks);
+
+            unsigned invertedChunks[4];
+            unsigned invertedCount = emitter::emitA32SplitImm(~(unsigned)val32, invertedChunks);
+
+            bool invert = invertedCount < count;
+            if (invert)
+            {
+                count = invertedCount;
+                for (unsigned i = 0; i < count; i++)
+                {
+                    chunks[i] = invertedChunks[i];
+                }
+            }
+
+            assert((count > 1) && (count <= 4));
+            for (unsigned i = 0; i < count; i++)
+            {
+                emitAttr attr = (i == count - 1) ? size : EA_4BYTE;
+                if (i == 0)
+                {
+                    GetEmitter()->emitIns_R_I(invert ? INS_mvn : INS_mov, attr, reg, (int)chunks[i], INS_FLAGS_NOT_SET);
+                }
+                else
+                {
+                    GetEmitter()->emitIns_R_R_I(invert ? INS_bic : INS_orr, attr, reg, reg, (int)chunks[i],
+                                                INS_FLAGS_NOT_SET);
+                }
+            }
+
+            if (flags == INS_FLAGS_SET)
+                GetEmitter()->emitIns_Mov(INS_mov, size, reg, reg, /* canSkip */ false, INS_FLAGS_SET);
+        }
+#else  // !TARGET_ARMV6
         else // We have to use a movw/movt pair of instructions
         {
             const int imm_lo16 = val32 & 0xffff;
@@ -236,6 +278,7 @@ void CodeGen::instGen_Set_Reg_To_Imm(emitAttr       size,
             if (flags == INS_FLAGS_SET)
                 GetEmitter()->emitIns_Mov(INS_mov, size, reg, reg, /* canSkip */ false, INS_FLAGS_SET);
         }
+#endif // !TARGET_ARMV6
     }
 
     regSet.verifyRegUsed(reg);
@@ -1848,6 +1891,24 @@ void CodeGen::genAllocLclFrame(unsigned frameSize, regNumber initReg, bool* pIni
 
     assert(!m_compiler->compHasSecretStubArgument() || (REG_SECRET_STUB_PARAM != initReg));
 
+#ifdef TARGET_ARMV6
+    if (frameSize < pageSize)
+    {
+        // A32 can only subtract a modified immediate constant, so allocate the frame in parts,
+        // each with its own unwind code.
+        unsigned chunks[4];
+        unsigned count = emitter::emitA32SplitImm(frameSize, chunks);
+        for (unsigned i = 0; i < count; i++)
+        {
+            GetEmitter()->emitIns_R_I(INS_sub, EA_PTRSIZE, REG_SPBASE, (int)chunks[i]);
+            m_compiler->unwindAllocStack(chunks[i]);
+        }
+        return;
+    }
+
+    NYI_ARMV6("Stack probe");
+#endif // TARGET_ARMV6
+
     if (frameSize < pageSize)
     {
         GetEmitter()->emitIns_R_I(INS_sub, EA_PTRSIZE, REG_SPBASE, frameSize);
@@ -1942,6 +2003,25 @@ void CodeGen::genFreeLclFrame(unsigned frameSize, /* IN OUT */ bool* pUnwindStar
 
     if (frameSize == 0)
         return;
+
+#ifdef TARGET_ARMV6
+    // A32 can only add a modified immediate constant, so free the frame in parts, as genAllocLclFrame
+    // allocated it.
+    if (!*pUnwindStarted)
+    {
+        m_compiler->unwindBegEpilog();
+        *pUnwindStarted = true;
+    }
+
+    unsigned chunks[4];
+    unsigned count = emitter::emitA32SplitImm(frameSize, chunks);
+    for (unsigned i = 0; i < count; i++)
+    {
+        GetEmitter()->emitIns_R_I(INS_add, EA_PTRSIZE, REG_SPBASE, (int)chunks[i], INS_FLAGS_DONT_CARE);
+        m_compiler->unwindAllocStack(chunks[i]);
+    }
+    return;
+#endif // TARGET_ARMV6
 
     // Add 'frameSize' to SP.
     //
