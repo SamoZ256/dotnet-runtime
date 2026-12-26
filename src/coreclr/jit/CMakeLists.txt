@@ -44,6 +44,9 @@ function(create_standalone_jit)
   elseif((TARGETDETAILS_ARCH STREQUAL "arm") OR (TARGETDETAILS_ARCH STREQUAL "armel"))
     set(JIT_ARCH_SOURCES ${JIT_ARM_SOURCES})
     set(JIT_ARCH_HEADERS ${JIT_ARM_HEADERS})
+  elseif(TARGETDETAILS_ARCH STREQUAL "armv6")
+    set(JIT_ARCH_SOURCES ${JIT_ARMV6_SOURCES})
+    set(JIT_ARCH_HEADERS ${JIT_ARMV6_HEADERS})
   elseif(TARGETDETAILS_ARCH STREQUAL "x86")
     set(JIT_ARCH_SOURCES ${JIT_I386_SOURCES})
     set(JIT_ARCH_HEADERS ${JIT_I386_HEADERS})
@@ -276,6 +279,10 @@ set( JIT_ARM64_SOURCES
   hwintrinsiccodegenarm64.cpp
 )
 
+set( JIT_ARMV6_SOURCES
+  ${JIT_ARM_SOURCES}
+)
+
 set( JIT_S390X_SOURCES
   # Not supported as JIT target
 )
@@ -476,6 +483,10 @@ set( JIT_ARM_HEADERS
   targetarm.h
 )
 
+set ( JIT_ARMV6_HEADERS
+  ${JIT_ARM_HEADERS}
+)
+
 set ( JIT_S390X_HEADERS
   # Not supported as JIT target
 )
@@ -529,6 +540,8 @@ convert_to_absolute_path(JIT_I386_SOURCES ${JIT_I386_SOURCES})
 convert_to_absolute_path(JIT_I386_HEADERS ${JIT_I386_HEADERS})
 convert_to_absolute_path(JIT_ARM64_SOURCES ${JIT_ARM64_SOURCES})
 convert_to_absolute_path(JIT_ARM64_HEADERS ${JIT_ARM64_HEADERS})
+convert_to_absolute_path(JIT_ARMV6_SOURCES ${JIT_ARMV6_SOURCES})
+convert_to_absolute_path(JIT_ARMV6_HEADERS ${JIT_ARMV6_HEADERS})
 convert_to_absolute_path(JIT_S390X_SOURCES ${JIT_S390X_SOURCES})
 convert_to_absolute_path(JIT_S390X_HEADERS ${JIT_S390X_HEADERS})
 convert_to_absolute_path(JIT_LOONGARCH64_SOURCES ${JIT_LOONGARCH64_SOURCES})
@@ -726,6 +739,7 @@ if (CLR_CMAKE_TARGET_ARCH_ARM64 OR CLR_CMAKE_TARGET_ARCH_AMD64)
   if (CLR_CMAKE_BUILD_COMMUNITY_ALTJITS EQUAL 1)
     create_standalone_jit(TARGET clrjit_unix_loongarch64_${ARCH_HOST_NAME} OS unix ARCH loongarch64)
     create_standalone_jit(TARGET clrjit_unix_riscv64_${ARCH_HOST_NAME} OS unix ARCH riscv64)
+    create_standalone_jit(TARGET clrjit_unix_armv6_${ARCH_HOST_NAME} OS unix ARCH armv6)
   endif(CLR_CMAKE_BUILD_COMMUNITY_ALTJITS EQUAL 1)
 endif (CLR_CMAKE_TARGET_ARCH_ARM64 OR CLR_CMAKE_TARGET_ARCH_AMD64)
 
