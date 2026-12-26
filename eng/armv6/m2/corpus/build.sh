@@ -12,13 +12,13 @@ source "$(dirname "$0")/../../scripts/common.sh"
 source "$KIT/m2/paths.sh"
 here="$KIT/m2/corpus"
 out="$M2_CORPUS"
-oracle="$M2/oracle"
+oracle="$M2_ORACLE"
+aotsdk="$(linux_arm_aotsdk)"
 framework="$(linux_arm_framework)"
-[[ -f "$AOTSDK/System.Private.CoreLib.dll" ]] || die "No NativeAOT SDK at $AOTSDK"
 rm -rf -- "${out:?}" "${oracle:?}"
 mkdir -p "$out" "$oracle"
 
-refs=(-nostdlib -r:"$AOTSDK/System.Private.CoreLib.dll")
+refs=(-nostdlib -r:"$aotsdk/System.Private.CoreLib.dll")
 for lib in System.Runtime System.Console System.Runtime.InteropServices; do
   refs+=(-r:"$framework/$lib.dll")
 done
@@ -61,5 +61,5 @@ EOF
 
 corpus_libraries=()
 for dll in "$out"/*.dll; do corpus_libraries+=("$dll"); done
-"$DOTNET" exec "$oracle/Oracle.dll" list "${corpus_libraries[@]}" > "$out/methods.jsonl"
+"$REPO/.dotnet/dotnet" exec "$oracle/Oracle.dll" list "${corpus_libraries[@]}" > "$out/methods.jsonl"
 "$here/manifest.py" check "$out/manifest.tsv" "$out/methods.jsonl"

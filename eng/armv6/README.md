@@ -240,7 +240,7 @@ cd /work/runtime/artifacts/bin
 ## Method corpus (M2)
 
 The A32 JIT is tested on single methods compiled by the linux-arm ILC of `build-runtime.sh
-armv7` (or the `artifacts/bin` named by `M2_LINUX_ARM_BIN`), which loads the JIT under test
+armv7` (or the `artifacts/bin` named by `LINUX_ARM_BIN`), which loads the JIT under test
 with `--jitpath`. `m2/corpus/build.sh` builds the inputs into `/work/m2`:
 
 - the CodeGenBringUpTests files listed in `m2/corpus/bringup.txt`, compiled unchanged with

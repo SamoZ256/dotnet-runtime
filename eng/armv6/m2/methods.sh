@@ -28,12 +28,14 @@ while [[ $# -gt 0 ]]; do
 done
 [[ "$mode" == armv6 || "$mode" == armv7 ]] || usage
 [[ -f "$jit" ]] || die "JIT not found: $jit"
-[[ -x "$ILC" ]] || die "ILC not found: $ILC"
+ilc="$(linux_arm_ilc)"
+aotsdk="$(linux_arm_aotsdk)"
+framework="$(linux_arm_framework)"
 out="${out:-$M2/methods/$mode}"
 [[ "$build" -eq 0 ]] || "$KIT/m2/corpus/build.sh"
 [[ -f "$M2_CORPUS/manifest.tsv" ]] || die "No corpus in $M2_CORPUS; run corpus/build.sh"
 rm -rf -- "${out:?}"
 mkdir -p "$out"
 "$KIT/m2/methods.py" --mode "$mode" --jit "$jit" --out "$out" --manifest "$M2_CORPUS/manifest.tsv" \
-  --corpus "$M2_CORPUS" --ilc "$ILC" --aotsdk "$AOTSDK" --framework "$(linux_arm_framework)" \
+  --corpus "$M2_CORPUS" --ilc "$ilc" --aotsdk "$aotsdk" --framework "$framework" \
   --gate "$KIT/scripts/armv6-isa-check.py" "${extra[@]}"

@@ -43,8 +43,7 @@ done
 ilc="${ilc:-$(linux_arm_ilc)}"
 sdk="$(linux_arm_aotsdk)"
 fw="$(linux_arm_framework)"
-[[ -x "$ilc" ]] || die "No ILC at $ilc; build it with build-runtime.sh armv7 or set LINUX_ARM_BIN"
-[[ -f "$sdk/System.Private.CoreLib.dll" ]] || die "No NativeAOT SDK at $sdk"
+[[ -x "$ilc" ]] || die "No ILC at $ilc"
 jit_target="clrjit_universal_arm_$(host_arch)"
 jit_name="lib$jit_target.so"
 

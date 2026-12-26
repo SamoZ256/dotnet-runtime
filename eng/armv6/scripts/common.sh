@@ -131,21 +131,33 @@ armv6_attribute_violations() {
 
 dpkg_version() { dpkg-query --admindir="$1/var/lib/dpkg" --show --showformat='${Version}' "$2" 2>/dev/null; }
 
-# The linux-arm build (build-runtime.sh armv7) whose ILC, NativeAOT SDK and framework
-# compile managed code with the ARM cross JITs. LINUX_ARM_BIN names another artifacts/bin.
+# The linux-arm build (build-runtime.sh armv7, Release) whose ILC, NativeAOT SDK and
+# framework compile managed code with the ARM cross JITs, which ILC loads with --jitpath.
+# LINUX_ARM_BIN names another artifacts/bin, such as that of an M0 run.
 linux_arm_bin() { echo "${LINUX_ARM_BIN:-$REPO/artifacts/bin}"; }
-linux_arm_ilc() { echo "$(linux_arm_bin)/coreclr/linux.arm.Release/$(host_arch)/ilc/ilc"; }
-linux_arm_aotsdk() { echo "$(linux_arm_bin)/coreclr/linux.arm.Release/aotsdk"; }
+linux_arm_missing() { die "No linux-arm $1 under $(linux_arm_bin); run build-runtime.sh armv7 or set LINUX_ARM_BIN"; }
+linux_arm_ilc() {
+  local ilc
+  ilc="$(linux_arm_bin)/coreclr/linux.arm.Release/$(host_arch)/ilc/ilc"
+  [[ -x "$ilc" ]] || linux_arm_missing ILC
+  echo "$ilc"
+}
+linux_arm_aotsdk() {
+  local dir
+  dir="$(linux_arm_bin)/coreclr/linux.arm.Release/aotsdk"
+  [[ -f "$dir/System.Private.CoreLib.dll" ]] || linux_arm_missing "NativeAOT SDK"
+  echo "$dir"
+}
 linux_arm_framework() {
   local dirs=("$(linux_arm_bin)"/microsoft.netcore.app.runtime.linux-arm/Release/runtimes/linux-arm/lib/net*)
-  [[ -d "${dirs[0]}" ]] || die "No linux-arm framework under $(linux_arm_bin)"
+  [[ -f "${dirs[0]}/System.Runtime.dll" ]] || linux_arm_missing framework
   echo "${dirs[0]}"
 }
 
 # Runs the C# compiler of the repository's SDK without NuGet or the SDK's default references.
 csc() {
   local compilers=("$REPO"/.dotnet/sdk/*/Roslyn/bincore/csc.dll)
-  [[ -f "${compilers[0]}" ]] || die "No C# compiler under $REPO/.dotnet; a build.sh run installs the SDK"
+  [[ -f "${compilers[0]}" ]] || die "No C# compiler under $REPO/.dotnet; install the SDK with eng/common/dotnet.sh"
   "$REPO/.dotnet/dotnet" exec "${compilers[0]}" -nologo -noconfig -deterministic "$@"
 }
 

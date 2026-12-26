@@ -48,8 +48,9 @@ step_manifest() {
         [[ ! -f "$lib" ]] || echo "jit $config: $(sha256sum "$lib")"
       done
     done
-    lib="$(linux_arm_ilc)"
-    [[ ! -f "$lib" ]] || echo "linux-arm ilc: $(sha256sum "$lib")"
+    if lib="$(linux_arm_ilc 2> /dev/null)"; then
+      echo "linux-arm ilc: $(sha256sum "$lib")"
+    fi
     for lib in "$WORK"/jit-zero-diff/jits/*/*.so; do
       [[ ! -f "$lib" ]] || echo "jit-zero-diff jit: $(sha256sum "$lib")"
     done
