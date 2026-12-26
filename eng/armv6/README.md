@@ -183,6 +183,37 @@ The `armv6` workflow runs the M1 steps for every push in three jobs per host (`t
 `armv6-native`, `armv7-zero-diff`). `m1-report` then compares the armv6 build with the
 linux-arm build of the same host and the armv6 outputs of the two hosts (`m1/report.sh`).
 
+## ARMv6 cross JIT (M2)
+
+`scripts/build-runtime.sh armv6-jit` builds the JITs that run on the build host and target
+other architectures (`clr.alljitscommunity`), among them `clrjit_unix_armv6_<host>`: the
+ARM JIT built with `TARGET_ARMV6`, which ILC loads with `--jitpath`. Keep these artifacts
+apart from a host build of ILC, which packages every cross JIT it finds.
+
+`m2/m2.sh STEP...` runs the M2 steps (`m2/m2.sh --list`) like `m1.sh` and records them in
+`/work/logs/m2/results.jsonl`:
+
+- `build-armv6-jit-release` and `build-armv6-jit-checked` run `build-runtime.sh armv6-jit`.
+- `jit-defines` (`scripts/jit-defines.py`) checks in `compile_commands.json` that every
+  object of the ARMv6 JIT and of `gcinfo_unix_armv6` is compiled with `TARGET_ARMV6` and
+  `TARGET_ARM`, and that no other object is, in particular none of the ARMv7 cross JIT
+  `clrjit_universal_arm_<host>`.
+- `jit-zero-diff` (`scripts/jit-zero-diff.sh`) shows that the ARMv7 cross JIT generates the
+  same code as at the upstream commit in `upstream-base`. It builds
+  `clrjit_universal_arm_<host>` at both commits in one worktree, compiles the same inputs
+  for linux-arm with each through one ILC, and requires byte-identical objects. The inputs,
+  each compiled with and without `-O`, are the kit sample as the SDK compiles it, the same
+  app with every method of CoreLib rooted, and the IL assemblies given after the commits,
+  compiled as libraries with every method rooted. `--control` first compiles everything
+  twice with the base JIT. JIT builds are kept per commit under `/work/jit-zero-diff/jits`.
+  A difference is reported in `/work/jit-zero-diff/run/report.json` by section and symbol,
+  with a disassembly diff of one method, preferably one whose size changed.
+- `manifest` adds the JITs and ILC with their SHA-256 to the manifest of the run.
+
+ILC, the NativeAOT SDK and the framework come from a linux-arm build (`build-runtime.sh
+armv7`) in `artifacts/bin`, or from the `artifacts/bin` directory in `LINUX_ARM_BIN`, such
+as that of an M0 run.
+
 ## Native library harness
 
 `scripts/libs-native-harness.sh armv6|armv7 NATIVE_DIR AOTSDK_DIR` links the framework's
