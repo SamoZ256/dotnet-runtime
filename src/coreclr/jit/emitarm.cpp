@@ -1209,6 +1209,11 @@ emitter::code_t emitter::emitInsCode(instruction ins, insFormat fmt)
 
 emitter::insSize emitter::emitInsSize(insFormat insFmt)
 {
+#ifdef TARGET_ARMV6
+    // The formats only describe the operands; every A32 instruction is 4 bytes.
+    assert((insFmt >= IF_T1_A) && (insFmt < IF_INVALID));
+    return ISZ_32BIT;
+#else  // !TARGET_ARMV6
     if ((insFmt >= IF_T1_A) && (insFmt < IF_T2_A))
         return ISZ_16BIT;
 
@@ -1220,6 +1225,7 @@ emitter::insSize emitter::emitInsSize(insFormat insFmt)
 
     assert(!"Invalid insFormat");
     return ISZ_48BIT;
+#endif // !TARGET_ARMV6
 }
 
 //------------------------------------------------------------------------
@@ -4381,7 +4387,12 @@ void emitter::emitIns_J(instruction ins, BasicBlock* dst, bool keepShort)
         case INS_blt:
         case INS_bgt:
         case INS_ble:
+#ifdef TARGET_ARMV6
+            // A32 conditional branches have the same range as unconditional ones.
+            fmt = IF_T2_J1;
+#else
             fmt = IF_LARGEJMP; /* Assume the jump will be long */
+#endif
             break;
 
         default:
@@ -4396,6 +4407,16 @@ void emitter::emitIns_J(instruction ins, BasicBlock* dst, bool keepShort)
     id->idInsSize(isz);
 
     id->idAddr()->iiaBBlabel = dst;
+#ifdef TARGET_ARMV6
+    if (m_compiler->fgInDifferentRegions(m_compiler->compCurBB, dst))
+    {
+        NYI_ARMV6("Hot/cold splitting");
+    }
+
+    // A32 branches have a single size, which is also the smallest one.
+    id->idjShort    = true;
+    id->idjKeepLong = false;
+#else // !TARGET_ARMV6
     if (keepShort)
     {
         id->idjKeepLong = false;
@@ -4412,6 +4433,7 @@ void emitter::emitIns_J(instruction ins, BasicBlock* dst, bool keepShort)
         }
 #endif // DEBUG
     }
+#endif // !TARGET_ARMV6
 
 #ifdef DEBUG
     // Mark the finally call
@@ -4435,6 +4457,7 @@ void emitter::emitIns_J(instruction ins, BasicBlock* dst, bool keepShort)
     emitTotalIGjmps++;
 #endif
 
+#ifndef TARGET_ARMV6
     /* Figure out the max. size of the jump/call instruction */
 
     if (!id->idjKeepLong)
@@ -4494,6 +4517,7 @@ void emitter::emitIns_J(instruction ins, BasicBlock* dst, bool keepShort)
             }
         }
     }
+#endif // !TARGET_ARMV6
 
     dispIns(id);
     appendToCurIG(id);
@@ -5260,6 +5284,9 @@ unsigned emitter::emitOutput_Thumb2Instr(BYTE* dst, code_t code)
     return sizeof(short) * 2;
 }
 
+#ifndef TARGET_ARMV6
+// The ARMv6 version of emitOutputLJ is in emitarma32.cpp.
+
 /*****************************************************************************
  *
  *  Output a local jump instruction.
@@ -5692,6 +5719,8 @@ BYTE* emitter::emitOutputShortBranch(BYTE* dst, instruction ins, insFormat fmt, 
     return dst;
 }
 
+#endif // !TARGET_ARMV6
+
 #ifdef FEATURE_ITINSTRUCTION
 
 /*****************************************************************************
@@ -5734,6 +5763,99 @@ BYTE* emitter::emitOutputIT(BYTE* dst, instruction ins, insFormat fmt, code_t co
 
 #endif // FEATURE_ITINSTRUCTION
 
+//------------------------------------------------------------------------
+// emitOutputCallGCUpdate: Update the GC information for a call instruction that has just been written.
+//
+// Arguments:
+//    id        - the call instruction
+//    callStart - the address of the call instruction
+//    callEnd   - the address following the call instruction
+//
+// Return Value:
+//    The size of the instruction descriptor.
+//
+size_t emitter::emitOutputCallGCUpdate(instrDesc* id, BYTE* callStart, BYTE* callEnd)
+{
+    VARSET_TP GCvars(VarSetOps::UninitVal());
+    regMaskTP gcrefRegs;
+    regMaskTP byrefRegs;
+    size_t    sz;
+
+    /* Is this a "fat" call descriptor? */
+
+    if (id->idIsLargeCall())
+    {
+        instrDescCGCA* idCall = (instrDescCGCA*)id;
+        gcrefRegs             = idCall->idcGcrefRegs;
+        byrefRegs             = idCall->idcByrefRegs;
+        VarSetOps::Assign(m_compiler, GCvars, idCall->idcGCvars);
+        sz = sizeof(instrDescCGCA);
+    }
+    else
+    {
+        assert(!id->idIsLargeDsp());
+        assert(!id->idIsLargeCns());
+
+        gcrefRegs = emitDecodeCallGCregs(id);
+        byrefRegs = 0;
+        VarSetOps::AssignNoCopy(m_compiler, GCvars, VarSetOps::MakeEmpty(m_compiler));
+        sz = sizeof(instrDesc);
+    }
+
+    unsigned char callInstrSize = SafeCvtAssert<unsigned char>(callEnd - callStart);
+
+    /* We update the GC info before the call as the variables cannot be
+       used by the call. Killing variables before the call helps with
+       boundary conditions if the call is CORINFO_HELP_THROW - see bug 50029.
+       If we ever track aliased variables (which could be used by the
+       call), we would have to keep them alive past the call. */
+
+    emitUpdateLiveGCvars(GCvars, callStart);
+
+#ifdef DEBUG
+    // Output any delta in GC variable info, corresponding to the before-call GC var updates done above.
+    if (EMIT_GC_VERBOSE || m_compiler->opts.disasmWithGC)
+    {
+        emitDispGCVarDelta();
+    }
+#endif // DEBUG
+
+    // If the method returns a GC ref, mark R0 appropriately.
+    if (id->idGCref() == GCT_GCREF)
+        gcrefRegs |= RBM_R0;
+    else if (id->idGCref() == GCT_BYREF)
+        byrefRegs |= RBM_R0;
+
+    if (id->idIsLargeCall() && ((instrDescCGCA*)id)->hasAsyncContinuationRet())
+        gcrefRegs |= RBM_ASYNC_CONTINUATION_RET;
+
+    // If the GC register set has changed, report the new set.
+    if (gcrefRegs != emitThisGCrefRegs)
+        emitUpdateLiveGCregs(GCT_GCREF, gcrefRegs, callEnd);
+
+    if (byrefRegs != emitThisByrefRegs)
+        emitUpdateLiveGCregs(GCT_BYREF, byrefRegs, callEnd);
+
+    // Some helper calls may be marked as not requiring GC info to be recorded.
+    if ((!id->idIsNoGC()))
+    {
+        // On ARM, as on AMD64, we don't change the stack pointer to push/pop args.
+        // So we're not really doing a "stack pop" here (note that "args" is 0), but we use this mechanism
+        // to record the call for GC info purposes.  (It might be best to use an alternate call,
+        // and protect "emitStackPop" under the EMIT_TRACK_STACK_DEPTH preprocessor variable.)
+        emitStackPop(callEnd, /*isCall*/ true, callInstrSize, /*args*/ 0);
+
+        /* Do we need to record a call location for GC purposes? */
+
+        if (!emitFullGCinfo)
+        {
+            emitRecordGCcall(callEnd, callInstrSize);
+        }
+    }
+
+    return sz;
+}
+
 /*****************************************************************************
  *
  *  Append the machine code corresponding to the given instruction descriptor
@@ -5745,14 +5867,10 @@ BYTE* emitter::emitOutputIT(BYTE* dst, instruction ins, insFormat fmt, code_t co
 
 size_t emitter::emitOutputInstr(insGroup* ig, instrDesc* id, BYTE** dp)
 {
-    BYTE*         dst           = *dp;
-    BYTE*         odst          = dst;
-    code_t        code          = 0;
-    size_t        sz            = 0;
-    instruction   ins           = id->idIns();
-    insFormat     fmt           = id->idInsFmt();
-    emitAttr      size          = id->idOpSize();
-    unsigned char callInstrSize = 0;
+    BYTE*       dst  = *dp;
+    BYTE*       odst = dst;
+    size_t      sz   = 0;
+    instruction ins  = id->idIns();
 
 #ifdef DEBUG
     bool dspOffs = m_compiler->opts.dspGCtbls || !m_compiler->opts.disDiffable;
@@ -5760,9 +5878,12 @@ size_t emitter::emitOutputInstr(insGroup* ig, instrDesc* id, BYTE** dp)
 
     assert(REG_NA == (int)REG_NA);
 
-    VARSET_TP GCvars(VarSetOps::UninitVal());
-    regMaskTP gcrefRegs;
-    regMaskTP byrefRegs;
+#ifdef TARGET_ARMV6
+    sz = emitOutputInstrA32(ig, id, &dst);
+#else // !TARGET_ARMV6
+    code_t    code = 0;
+    insFormat fmt  = id->idInsFmt();
+    emitAttr  size = id->idOpSize();
 
     /* What instruction format have we got? */
 
@@ -6417,57 +6538,13 @@ size_t emitter::emitOutputInstr(insGroup* ig, instrDesc* id, BYTE** dp)
             break;
 
         case IF_T1_D2: // T1_D2   .........mmmm...                                R3*
-
-            /* Is this a "fat" call descriptor? */
-
-            if (id->idIsLargeCall())
-            {
-                instrDescCGCA* idCall = (instrDescCGCA*)id;
-                gcrefRegs             = idCall->idcGcrefRegs;
-                byrefRegs             = idCall->idcByrefRegs;
-                VarSetOps::Assign(m_compiler, GCvars, idCall->idcGCvars);
-                sz = sizeof(instrDescCGCA);
-            }
-            else
-            {
-                assert(!id->idIsLargeDsp());
-                assert(!id->idIsLargeCns());
-
-                gcrefRegs = emitDecodeCallGCregs(id);
-                byrefRegs = 0;
-                VarSetOps::AssignNoCopy(m_compiler, GCvars, VarSetOps::MakeEmpty(m_compiler));
-                sz = sizeof(instrDesc);
-            }
-
             code = emitInsCode(ins, fmt);
             code |= insEncodeRegT1_M4(id->idReg3());
-            callInstrSize = SafeCvtAssert<unsigned char>(emitOutput_Thumb1Instr(dst, code));
-            dst += callInstrSize;
-            goto DONE_CALL;
+            dst += emitOutput_Thumb1Instr(dst, code);
+            sz = emitOutputCallGCUpdate(id, *dp, dst);
+            break;
 
         case IF_T2_J3: // T2_J3   .....Siiiiiiiiii ..j.jiiiiiiiiii.      Call                imm24
-
-            /* Is this a "fat" call descriptor? */
-
-            if (id->idIsLargeCall())
-            {
-                instrDescCGCA* idCall = (instrDescCGCA*)id;
-                gcrefRegs             = idCall->idcGcrefRegs;
-                byrefRegs             = idCall->idcByrefRegs;
-                VarSetOps::Assign(m_compiler, GCvars, idCall->idcGCvars);
-                sz = sizeof(instrDescCGCA);
-            }
-            else
-            {
-                assert(!id->idIsLargeDsp());
-                assert(!id->idIsLargeCns());
-
-                gcrefRegs = emitDecodeCallGCregs(id);
-                byrefRegs = 0;
-                VarSetOps::AssignNoCopy(m_compiler, GCvars, VarSetOps::MakeEmpty(m_compiler));
-                sz = sizeof(instrDesc);
-            }
-
             if (id->idAddr()->iiaAddr == NULL) /* a recursive call */
             {
                 addr = emitCodeBlock;
@@ -6480,8 +6557,7 @@ size_t emitter::emitOutputInstr(insGroup* ig, instrDesc* id, BYTE** dp)
 
             if (id->idIsDspReloc())
             {
-                callInstrSize = SafeCvtAssert<unsigned char>(emitOutput_Thumb2Instr(dst, code));
-                dst += callInstrSize;
+                dst += emitOutput_Thumb2Instr(dst, code);
                 if (m_compiler->info.compMatchedVM)
                     emitRecordRelocation((void*)(dst - 4), addr, CorInfoReloc::ARM32_THUMB_BRANCH24);
             }
@@ -6511,61 +6587,10 @@ size_t emitter::emitOutputInstr(insGroup* ig, instrDesc* id, BYTE** dp)
                 disp = std::abs(disp);
                 assert((disp & 0x00fffffe) == disp);
 
-                callInstrSize = SafeCvtAssert<unsigned char>(emitOutput_Thumb2Instr(dst, code));
-                dst += callInstrSize;
+                dst += emitOutput_Thumb2Instr(dst, code);
             }
 
-        DONE_CALL:
-
-            /* We update the GC info before the call as the variables cannot be
-               used by the call. Killing variables before the call helps with
-               boundary conditions if the call is CORINFO_HELP_THROW - see bug 50029.
-               If we ever track aliased variables (which could be used by the
-               call), we would have to keep them alive past the call. */
-
-            emitUpdateLiveGCvars(GCvars, *dp);
-
-#ifdef DEBUG
-            // Output any delta in GC variable info, corresponding to the before-call GC var updates done above.
-            if (EMIT_GC_VERBOSE || m_compiler->opts.disasmWithGC)
-            {
-                emitDispGCVarDelta();
-            }
-#endif // DEBUG
-
-            // If the method returns a GC ref, mark R0 appropriately.
-            if (id->idGCref() == GCT_GCREF)
-                gcrefRegs |= RBM_R0;
-            else if (id->idGCref() == GCT_BYREF)
-                byrefRegs |= RBM_R0;
-
-            if (id->idIsLargeCall() && ((instrDescCGCA*)id)->hasAsyncContinuationRet())
-                gcrefRegs |= RBM_ASYNC_CONTINUATION_RET;
-
-            // If the GC register set has changed, report the new set.
-            if (gcrefRegs != emitThisGCrefRegs)
-                emitUpdateLiveGCregs(GCT_GCREF, gcrefRegs, dst);
-
-            if (byrefRegs != emitThisByrefRegs)
-                emitUpdateLiveGCregs(GCT_BYREF, byrefRegs, dst);
-
-            // Some helper calls may be marked as not requiring GC info to be recorded.
-            if ((!id->idIsNoGC()))
-            {
-                // On ARM, as on AMD64, we don't change the stack pointer to push/pop args.
-                // So we're not really doing a "stack pop" here (note that "args" is 0), but we use this mechanism
-                // to record the call for GC info purposes.  (It might be best to use an alternate call,
-                // and protect "emitStackPop" under the EMIT_TRACK_STACK_DEPTH preprocessor variable.)
-                emitStackPop(dst, /*isCall*/ true, callInstrSize, /*args*/ 0);
-
-                /* Do we need to record a call location for GC purposes? */
-
-                if (!emitFullGCinfo)
-                {
-                    emitRecordGCcall(dst, callInstrSize);
-                }
-            }
-
+            sz = emitOutputCallGCUpdate(id, *dp, dst);
             break;
 
             /********************************************************************/
@@ -6580,6 +6605,7 @@ size_t emitter::emitOutputInstr(insGroup* ig, instrDesc* id, BYTE** dp)
 #endif
             break;
     }
+#endif // !TARGET_ARMV6
 
     // Determine if any registers now hold GC refs, or whether a register that was overwritten held a GC ref.
     // We assume here that "id->idGCref()" is not GC_NONE only if the instruction described by "id" writes a
@@ -7104,6 +7130,16 @@ void emitter::emitDispInsHex(instrDesc* id, BYTE* code, size_t sz)
     // We do not display the instruction hex if we want diff-able disassembly
     if (!m_compiler->opts.disDiffable)
     {
+#ifdef TARGET_ARMV6
+        if (sz == 4)
+        {
+            // A32 instructions are single little-endian words.
+            unsigned word = code[0] | (code[1] << 8) | (code[2] << 16) | ((unsigned)code[3] << 24);
+            printf("  %08X ", word);
+            return;
+        }
+#endif // TARGET_ARMV6
+
         if (sz == 2)
         {
             printf("  %04X     ", (*((unsigned short*)code)));

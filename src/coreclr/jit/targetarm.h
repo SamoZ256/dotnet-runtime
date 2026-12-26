@@ -57,7 +57,11 @@
 #define REGSIZE_BYTES            4       // number of bytes in one register
 #define MIN_ARG_AREA_FOR_CALL    0       // Minimum required outgoing argument space for a call.
 
+#ifdef TARGET_ARMV6
+#define CODE_ALIGN               4       // code alignment requirement
+#else
 #define CODE_ALIGN               2       // code alignment requirement
+#endif
 #define STACK_ALIGN              8       // stack alignment requirement
 
 #define RBM_INT_CALLEE_SAVED    (RBM_R4|RBM_R5|RBM_R6|RBM_R7|RBM_R8|RBM_R9|RBM_R10)
@@ -269,6 +273,33 @@
   extern const regNumber fltArgRegs [MAX_FLOAT_REG_ARG];
   extern const regMaskTP fltArgMasks[MAX_FLOAT_REG_ARG];
 
+#ifdef TARGET_ARMV6
+// A32 has a single 4-byte branch form, B/BL/B<cond> with imm24, which reaches -32MB..+32MB-4 from the
+// branch address + 8. Branches are never resized, so all of their sizes and ranges are the same.
+#define LBL_DIST_SMALL_MAX_NEG  (-33554432)
+#define LBL_DIST_SMALL_MAX_POS  (+33554428)
+
+#define JMP_DIST_SMALL_MAX_NEG  (-33554432)
+#define JMP_DIST_SMALL_MAX_POS  (+33554428)
+
+#define CALL_DIST_MAX_NEG       (-33554432)
+#define CALL_DIST_MAX_POS       (+33554428)
+
+#define JCC_DIST_SMALL_MAX_NEG  (-33554432)
+#define JCC_DIST_SMALL_MAX_POS  (+33554428)
+
+#define JCC_DIST_MEDIUM_MAX_NEG (-33554432)
+#define JCC_DIST_MEDIUM_MAX_POS (+33554428)
+
+#define LBL_SIZE_SMALL          (4)
+
+#define JMP_SIZE_SMALL          (4)
+#define JMP_SIZE_LARGE          (4)
+
+#define JCC_SIZE_SMALL          (4)
+#define JCC_SIZE_MEDIUM         (4)
+#define JCC_SIZE_LARGE          (4)
+#else // !TARGET_ARMV6
 #define LBL_DIST_SMALL_MAX_NEG  (0)
 #define LBL_DIST_SMALL_MAX_POS  (+1020)
 #define LBL_DIST_MED_MAX_NEG    (-4095)
@@ -294,6 +325,7 @@
 #define JCC_SIZE_SMALL          (2)
 #define JCC_SIZE_MEDIUM         (4)
 #define JCC_SIZE_LARGE          (6)
+#endif // !TARGET_ARMV6
 
 // The first thing in an ARM32 prolog pushes LR to the stack, so this can be 0.
 #define STACK_PROBE_BOUNDARY_THRESHOLD_BYTES 0

@@ -1633,6 +1633,10 @@ void emitter::dispIns(instrDesc* id)
 
 void emitter::appendToCurIG(instrDesc* id)
 {
+#ifdef TARGET_ARMV6
+    emitA32CheckSelection(id);
+#endif
+
 #ifdef TARGET_ARMARCH
     if (id->idIns() == INS_dmb)
     {
@@ -4497,6 +4501,12 @@ size_t emitter::emitIssue1Instr(insGroup* ig, instrDesc* id, BYTE** dp)
     unsigned estimatedSize = id->idCodeSize();
     if (actualSize != estimatedSize)
     {
+#ifdef TARGET_ARMV6
+        // A32 sizes are exact when the instruction is created: jump distances and the prolog unwind
+        // codes depend on them.
+        NO_WAY("A32 instruction size mismatch");
+#endif
+
         // It is fatal to under-estimate the instruction size, except for alignment instructions
         noway_assert(estimatedSize >= actualSize);
 
@@ -5270,6 +5280,10 @@ AGAIN:
         {
             continue;
         }
+#endif
+#ifdef TARGET_ARMV6
+        // A32 has a single size of branch, so there is nothing to shrink.
+        continue;
 #endif
 #ifdef TARGET_ARM64
         // There is only one size of unconditional branch; we don't support functions larger than 2^28 bytes (our branch
@@ -7673,6 +7687,8 @@ unsigned emitter::emitEndCodeGen(Compiler*             comp,
                     // Patch Forward Short Jump
 #if defined(TARGET_XARCH)
                     *(BYTE*)(adr + writeableOffset) -= (BYTE)adj;
+#elif defined(TARGET_ARMV6)
+                    emitOutputLJ(NULL, adr, jmp);
 #elif defined(TARGET_ARM)
                     // The following works because the jump offset is in the low order bits of the instruction.
                     // Presumably we could also just call "emitOutputLJ(NULL, adr, jmp)", like for long jumps?
@@ -8475,7 +8491,7 @@ void emitter::emitOutputDataSec(dataSecDsc* sec, AllocMemChunk* chunks)
                 // Append the appropriate address to the destination
                 BYTE* target = emitOffsetToPtr(lab->igOffs);
 
-#ifdef TARGET_ARM
+#if defined(TARGET_ARM) && !defined(TARGET_ARMV6)
                 if (!m_compiler->opts.compReloc)
                 {
                     target = (BYTE*)((size_t)target | 1); // Or in thumb bit

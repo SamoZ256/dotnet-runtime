@@ -23,6 +23,27 @@ BYTE* emitOutputShortBranch(BYTE* dst, instruction ins, insFormat fmt, ssize_t d
 unsigned emitOutput_Thumb1Instr(BYTE* dst, code_t code);
 unsigned emitOutput_Thumb2Instr(BYTE* dst, code_t code);
 
+size_t emitOutputCallGCUpdate(instrDesc* id, BYTE* callStart, BYTE* callEnd);
+
+#ifdef TARGET_ARMV6
+/************************************************************************/
+/*        A32 encoding of the instructions (ARMv6, emitarma32.cpp)      */
+/************************************************************************/
+
+void     emitA32CheckSelection(instrDesc* id);
+size_t   emitOutputInstrA32(insGroup* ig, instrDesc* id, BYTE** pDst);
+unsigned emitOutputA32Instr(BYTE* dst, code_t code);
+code_t   emitA32EncodeDataProcessing(instrDesc* id, code_t code);
+code_t   emitA32EncodeShift(instrDesc* id, code_t code);
+code_t   emitA32EncodeLoadStore(instrDesc* id, code_t code);
+code_t   emitA32EncodeLoadStoreMultiple(instrDesc* id, code_t code);
+code_t   emitA32EncodeVfp(instrDesc* id, code_t code);
+
+static bool     emitInsIsA32ExtraLoadStore(instruction ins);
+static bool     isValidA32LdStOffset(instruction ins, int imm);
+static unsigned emitA32SplitImm(unsigned imm, unsigned chunks[4]);
+#endif // TARGET_ARMV6
+
 /************************************************************************/
 /*             Debug-only routines to display instructions              */
 /************************************************************************/

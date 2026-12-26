@@ -1241,8 +1241,14 @@ protected:
         }
         unsigned idCodeSize() const
         {
+#ifdef TARGET_ARMV6
+            // Every A32 instruction is 4 bytes. Sequences are built from separate instrDescs.
+            assert(_idInsSize == ISZ_32BIT);
+            return 4;
+#else
             unsigned result = (_idInsSize == ISZ_16BIT) ? 2 : (_idInsSize == ISZ_32BIT) ? 4 : 6;
             return result;
+#endif
         }
         insSize idInsSize() const
         {

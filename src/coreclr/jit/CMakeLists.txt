@@ -281,6 +281,7 @@ set( JIT_ARM64_SOURCES
 
 set( JIT_ARMV6_SOURCES
   ${JIT_ARM_SOURCES}
+  emitarma32.cpp
 )
 
 set( JIT_S390X_SOURCES
@@ -485,6 +486,7 @@ set( JIT_ARM_HEADERS
 
 set ( JIT_ARMV6_HEADERS
   ${JIT_ARM_HEADERS}
+  instrsarma32.h
 )
 
 set ( JIT_S390X_HEADERS
