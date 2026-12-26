@@ -344,7 +344,9 @@ void* __cdecl operator new[](std::size_t size, std::align_val_t alignment, const
 // The late disassembler is built in for certain platforms, for DEBUG builds. It is enabled by using
 // DOTNET_JitLateDisasm. It can be built in for non-DEBUG builds if desired.
 
-#if defined(TARGET_ARM64) || defined(TARGET_ARM) || defined(TARGET_X86) || defined(TARGET_AMD64)
+// coredistools has no A32 disassembler, so the ARMv6 JIT does not use it.
+#if defined(TARGET_ARM64) || (defined(TARGET_ARM) && !defined(TARGET_ARMV6)) || defined(TARGET_X86) ||                 \
+    defined(TARGET_AMD64)
 #ifdef DEBUG
 #define LATE_DISASM 1
 #define USE_COREDISTOOLS

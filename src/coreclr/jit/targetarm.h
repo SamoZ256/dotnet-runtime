@@ -304,3 +304,7 @@
 #define RBM_STACK_PROBE_HELPER_CALL_TARGET RBM_R5
 #define RBM_STACK_PROBE_HELPER_TRASH       (RBM_R5 | RBM_LR)
 // clang-format on
+
+#ifdef TARGET_ARMV6
+static_assert(USE_HELPERS_FOR_INT_DIV, "ARMv6 has no integer divide instructions");
+#endif
