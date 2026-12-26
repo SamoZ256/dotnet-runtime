@@ -184,37 +184,6 @@ The `armv6` workflow runs the M1 steps for every push in three jobs per host (`t
 `armv6-native`, `armv7-zero-diff`). `m1-report` then compares the armv6 build with the
 linux-arm build of the same host and the armv6 outputs of the two hosts (`m1/report.sh`).
 
-## ARMv6 cross JIT (M2)
-
-`scripts/build-runtime.sh armv6-jit` builds the JITs that run on the build host and target
-other architectures (`clr.alljitscommunity`), among them `clrjit_unix_armv6_<host>`: the
-ARM JIT built with `TARGET_ARMV6`, which ILC loads with `--jitpath`. Keep these artifacts
-apart from a host build of ILC, which packages every cross JIT it finds.
-
-`m2/m2.sh STEP...` runs the M2 steps (`m2/m2.sh --list`) like `m1.sh` and records them in
-`/work/logs/m2/results.jsonl`:
-
-- `build-armv6-jit-release` and `build-armv6-jit-checked` run `build-runtime.sh armv6-jit`.
-- `jit-defines` (`scripts/jit-defines.py`) checks in `compile_commands.json` that every
-  object of the ARMv6 JIT and of `gcinfo_unix_armv6` is compiled with `TARGET_ARMV6` and
-  `TARGET_ARM`, and that no other object is, in particular none of the ARMv7 cross JIT
-  `clrjit_universal_arm_<host>`.
-- `jit-zero-diff` (`scripts/jit-zero-diff.sh`) shows that the ARMv7 cross JIT generates the
-  same code as at the upstream commit in `upstream-base`. It builds
-  `clrjit_universal_arm_<host>` at both commits in one worktree, compiles the same inputs
-  for linux-arm with each through one ILC, and requires byte-identical objects. The inputs,
-  each compiled with and without `-O`, are the kit sample as the SDK compiles it, the same
-  app with every method of CoreLib rooted, and the IL assemblies given after the commits,
-  compiled as libraries with every method rooted. `--control` first compiles everything
-  twice with the base JIT. JIT builds are kept per commit under `/work/jit-zero-diff/jits`.
-  A difference is reported in `/work/jit-zero-diff/run/report.json` by section and symbol,
-  with a disassembly diff of one method, preferably one whose size changed.
-- `manifest` adds the JITs and ILC with their SHA-256 to the manifest of the run.
-
-ILC, the NativeAOT SDK and the framework come from a linux-arm build (`build-runtime.sh
-armv7`) in `artifacts/bin`, or from the `artifacts/bin` directory in `LINUX_ARM_BIN`, such
-as that of an M0 run.
-
 ## Native library harness
 
 `scripts/libs-native-harness.sh armv6|armv7 NATIVE_DIR AOTSDK_DIR` links the framework's
@@ -238,11 +207,54 @@ cd /work/runtime/artifacts/bin
   microsoft.netcore.app.runtime.linux-arm/Release/runtimes/linux-arm/native coreclr/linux.arm.Release/aotsdk
 ```
 
-## Method corpus (M2)
+## ARMv6 cross JIT (M2)
 
-The A32 JIT is tested on single methods compiled by the linux-arm ILC of `build-runtime.sh
-armv7` (or the `artifacts/bin` named by `LINUX_ARM_BIN`), which loads the JIT under test
-with `--jitpath`. `m2/corpus/build.sh` builds the inputs into `/work/m2`:
+`scripts/build-runtime.sh armv6-jit` builds the JITs that run on the build host and target
+other architectures (`clr.alljitscommunity`), among them `clrjit_unix_armv6_<host>`, the ARM
+JIT built with `TARGET_ARMV6`, and the ARMv7 JIT `clrjit_universal_arm_<host>`. Keep these
+artifacts apart from a host build of ILC, which packages every cross JIT it finds.
+
+The ARMv6 JIT emits A32 code for ARM1176 with VFPv2. It compiles relocation-free code only:
+everything that needs a relocation, a call, a helper or a later milestone (statics, switches,
+funclets, stack probes, GS cookies, barriers) fails the compile in Release and Checked builds
+with `NYI_ARMV6: <what>`, which ILC reports as a failed method. The JITs are loaded with
+`--jitpath` by the ILC of a linux-arm build (`build-runtime.sh armv7`, Release) in
+`artifacts/bin`, or in the `artifacts/bin` that `LINUX_ARM_BIN` names, such as that of an M0
+run; its NativeAOT SDK and framework are the references. That ILC still writes Thumb symbols,
+mapping symbols and relocations until M3 (the compiler rows of `m1/thumb-coupled.tsv`), so the
+checks below take the code bytes from the JIT.
+
+`m2/m2.sh STEP...` runs the M2 steps (`m2/m2.sh --list`) like `m1.sh` and records them in
+`/work/logs/m2/results.jsonl`. A full run:
+
+```bash
+/kit/m2/m2.sh build-armv6-jit-release build-armv6-jit-checked jit-defines sysroot-armv6 sysroot-armv7 \
+  corpus jit-zero-diff methods-armv6 exec-armv6 methods-armv7 exec-armv7 manifest
+```
+
+- `build-armv6-jit-release` and `build-armv6-jit-checked` run `build-runtime.sh armv6-jit`.
+- `jit-defines` (`scripts/jit-defines.py`) checks in `compile_commands.json` that every
+  object of the ARMv6 JIT and of `gcinfo_unix_armv6` is compiled with `TARGET_ARMV6` and
+  `TARGET_ARM`, and that no other object is, in particular none of the ARMv7 JIT.
+- `sysroot-armv6` and `sysroot-armv7` fetch the sysroots the execution harness runs with.
+- `corpus` builds the method corpus and the oracle into `/work/m2`.
+- `jit-zero-diff` (`scripts/jit-zero-diff.sh`) shows that the ARMv7 JIT generates the same
+  code as at the upstream commit in `upstream-base`. It builds `clrjit_universal_arm_<host>`
+  at both commits in one worktree, compiles the same inputs for linux-arm with each through
+  one ILC, and requires byte-identical objects. The inputs, each compiled with and without
+  `-O`, are the kit sample as the SDK compiles it, the same app with every method of CoreLib
+  rooted, and the corpus libraries with every method rooted. `--control` first compiles
+  everything twice with the base JIT. JIT builds are kept per commit under
+  `/work/jit-zero-diff/jits`; a difference is reported in `/work/jit-zero-diff/run/report.json`
+  by section and symbol, with a disassembly diff of one method.
+- `methods-armv6` and `exec-armv6` compile the corpus with the Checked and Release ARMv6 JITs,
+  check the code and run it on `arm1176`. `methods-armv7` and `exec-armv7` do the same with
+  the ARMv7 JIT of the same build on `cortex-a7`, which compiles every row: the control of the
+  checks, the harness and the oracle.
+- `manifest` adds the JITs, ILC and the corpus manifest with their SHA-256 to the manifest of
+  the run.
+
+The corpus (`m2/corpus/build.sh`, in `/work/m2/corpus`) is:
 
 - the CodeGenBringUpTests files listed in `m2/corpus/bringup.txt`, compiled unchanged with
   stubs of the xunit attributes (`m2/corpus/Xunit.cs`); files that define the same type name
@@ -254,41 +266,32 @@ with `--jitpath`. `m2/corpus/build.sh` builds the inputs into `/work/m2`:
   VFPv2 arithmetic and conversions;
 - `manifest.tsv`, `m2/corpus/bringup.tsv` followed by the generated rows: one row per method
   with its signature, its expected status and its input vectors (`m2/corpus/manifest.py`
-  describes the columns). `ok` methods must compile to relocation-free code, `nyi:<reason>`
-  ones must fail explicitly in the ARMv6 JIT, and `skip:<reason>` ones cannot be selected
-  by ILC;
-- the host oracle, `m2/oracle/Oracle.cs`, built for the runtime of the repository's SDK. It
-  lists the corpus methods with the IL features that make a method `nyi` in M2 (calls,
-  statics, arrays, throws, EH, switch, checked arithmetic, integer division and remainder,
-  long multiplication, variable long shifts, long/floating-point conversions), which
-  `manifest.py check` compares with the manifest, and computes the expected results.
+  describes the columns). `ok` methods must compile to relocation-free code. `nyi:<reason>`
+  ones must fail with one of the `NYI_ARMV6` messages that `manifest.py` lists for the reason,
+  and `nyi:<reason>/ok` ones only at MinOpts, because the optimizer removes the feature.
+  `skip:<reason>` ones are not compiled: ILC's single-method mode cannot select them.
+
+The oracle, `m2/oracle/Oracle.cs`, runs on the runtime of the repository's SDK. It lists the
+corpus methods with the IL features that M2 leaves out (calls, statics, arrays, throws, EH,
+switch, checked arithmetic, integer division and remainder, long multiplication, variable
+long shifts, long/floating-point conversions, volatile accesses), which `manifest.py check`
+compares with the manifest on every corpus build, and it computes the expected results on
+IL_Conformance-style boundary values and seeded random ones.
 
 `m2/methods.sh --mode armv6|armv7 --jit CHECKED_JIT [--release-jit RELEASE_JIT]` compiles
-every row at MinOpts and with `-O` and checks the code of each method (`m2/methods.py`): the
-compile status the manifest expects, optimized code with `-O`, a complete decode by
-llvm-mc that reassembles to the same bytes, the ISA gate (armv6), the JIT's disassembly
-against the decoder's after normalizing the mnemonics, GC and CFI offsets on instruction
-boundaries, CFA adjustments that match the prolog, and the same bytes from the Release JIT.
-`armv6` expects A32 code from `clrjit_unix_armv6_<host>`; `armv7` is the control with
-`clrjit_universal_arm_<host>`, which compiles every row. Results go to
-`/work/m2/methods/MODE/results.jsonl`.
+every row at MinOpts and with `-O` through ILC's single-method mode and checks each method
+(`m2/methods.py`): the expected status, optimized code with `-O`, no relocations, a complete
+decode by llvm-mc that reassembles to the same bytes, the ISA gate (armv6), the JIT's
+disassembly against the decoder's after normalizing the mnemonics, GC and CFI offsets on
+instruction boundaries, CFA adjustments that match the prolog, and the same bytes from the
+Release JIT. `m2/exec/run.sh --mode armv6|armv7` maps the code of every method that compiles
+as `ok` into the C harness in `m2/exec`, calls it through `shim.S` with the AAPCS-VFP convention on
+the oracle's vectors, and requires the oracle's results and preserved r4-r11, d8-d15, FPSCR
+control bits, sp and caller memory; a self-test first checks that the harness catches each of
+these faults. Results go to `/work/m2/methods/MODE` and `/work/m2/exec/MODE`.
 
-`m2/exec/run.sh --mode armv6|armv7` maps the code of every compiled `ok` method into the C
-harness in `m2/exec`, calls it through `shim.S` with the AAPCS-VFP convention on the
-oracle's vectors (IL_Conformance-style boundary values and seeded random ones) under
-`arm1176` or `cortex-a7`, and requires the oracle's results and preserved r4-r11, d8-d15,
-FPSCR control bits, sp and caller memory. A self-test first checks that the harness catches
-each of these faults.
-
-To add a corpus method, add it to `stress.py`, or add its file to `bringup.txt` and append
-the rows that `manifest.py draft /work/m2/corpus/methods.jsonl ASSEMBLY` prints for it to
-`bringup.tsv` after reviewing their status.
-
-The ARMv7 control on an arm64 host, after `build-runtime.sh armv7` with `CONFIG=Release`
-and `CONFIG=Checked`:
-
-```bash
-/kit/m2/methods.sh --mode armv7 \
-  --jit /work/runtime/artifacts/bin/coreclr/linux.arm.Checked/arm64/libclrjit_universal_arm_arm64.so
-/kit/m2/exec/run.sh --mode armv7
-```
+To add a corpus method, add it to `stress.py`, or add its file to `bringup.txt`, run the
+`corpus` step and append the rows that `manifest.py draft /work/m2/corpus/methods.jsonl
+ASSEMBLY` prints for it to `bringup.tsv` after reviewing their status. A method that compiles
+although its row says `nyi`, or fails with a message its reason does not list, fails
+`methods-armv6`.
