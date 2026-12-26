@@ -1,0 +1,619 @@
+#!/usr/bin/env python3
+"""Compiles every method of the M2 manifest with ILC in single-method mode, at MinOpts and
+with -O, and checks the code the JIT produced. Run through methods.sh.
+
+  methods.py --mode armv6|armv7 --jit CHECKED_JIT [--release-jit RELEASE_JIT] --out DIR
+             --manifest TSV --corpus DIR --ilc ILC --aotsdk DIR --framework DIR [--gate GATE]
+             [--filter REGEX] [--jobs N] [--nyi-pattern REGEX]
+
+Expected compile status: in armv6 mode, 'ok' rows must compile and 'nyi:' rows must fail
+explicitly (the failure output matches --nyi-pattern); in armv7 mode, where the JIT is the
+Thumb-2 one, every row must compile. 'skip:' rows are not compiled. Each compiled method
+must:
+  - be the method the manifest names, with its signature;
+  - report optimized code with -O and MinOpts code without it;
+  - be relocation-free if its row is 'ok', with the same bytes in the ILC object as in
+    JitRawHexCode;
+  - decode completely (armv6: A32 for ARM1176 with VFPv2; armv7: Thumb-2) and reassemble
+    to the same bytes;
+  - armv6 only: pass the ISA gate, wrapped as .inst words;
+  - match the JIT's disassembly: same offsets, code bytes and mnemonics after normalization;
+  - have every GC and CFI offset on an instruction boundary within the method (armv6: a
+    multiple of 4), and CFA adjustments that match the decoded push, vpush and sub sp;
+  - with --release-jit, have the same bytes and compile status in the Release JIT.
+
+Writes DIR/results.jsonl (one line per method and optimization level), DIR/summary.json and
+the compiler output under DIR/rows/ID/OPT. The exit status is 1 if any check failed.
+"""
+import argparse
+import concurrent.futures
+import importlib.util
+import json
+import os
+import re
+import subprocess
+import sys
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "corpus"))
+import manifest  # noqa: E402
+
+MODES = {
+    "armv6": {"triple": ["-triple=armv6kz-linux-gnueabihf", "-mcpu=arm1176jzf-s",
+                         "-mattr=+vfp2,-thumb2,-neon,-d32,-vfp3,-vfp3d16,-vfp3d16sp,-vfp3sp,-vfp4,-fp16,-mp"],
+              "directive": ".arm", "align": 4},
+    "armv7": {"triple": ["-triple=thumbv7a-linux-gnueabihf", "-mcpu=cortex-a7"], "directive": ".thumb", "align": 2},
+}
+OPTS = {"minopts": [], "fullopts": ["-O"]}
+CLR_TYPES = {"System.Boolean": "bool", "System.Char": "char", "System.SByte": "sbyte", "System.Byte": "byte",
+             "System.Int16": "short", "System.UInt16": "ushort", "System.Int32": "int", "System.UInt32": "uint",
+             "System.Int64": "long", "System.UInt64": "ulong", "System.Single": "float", "System.Double": "double",
+             "System.IntPtr": "nint", "System.UIntPtr": "nuint"}
+JIT_TYPES = {"bool": "bool", "char": "char", "int8": "sbyte", "uint8": "byte", "int16": "short", "uint16": "ushort",
+             "int32": "int", "uint32": "uint", "int64": "long", "uint64": "ulong", "float32": "float",
+             "float64": "double", "nint": "nint", "nuint": "nuint", "void": "void"}
+
+
+def load_gate_module(path):
+    spec = importlib.util.spec_from_file_location("armv6_isa_check", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def run(cmd, timeout=300, stdin=None):
+    try:
+        p = subprocess.run(cmd, input=stdin, capture_output=True, text=True, timeout=timeout)
+        return p.returncode, p.stdout, p.stderr
+    except subprocess.TimeoutExpired:
+        return 124, "", f"timed out after {timeout}s"
+
+
+def safe_name(text):
+    return re.sub(r"[^A-Za-z0-9._-]", "_", text)
+
+
+# ---- JIT output -----------------------------------------------------------------------
+
+# An instruction line of JitDisasmWithCodeBytes: the offset (Checked JITs only), the code as
+# Thumb halfwords or an A32 word, the mnemonic and the operands.
+DISASM_LINE = re.compile(r"^(?:([0-9A-F]{6})|\s)\s+((?:[0-9A-F]{4} )+|[0-9A-F]{8} )\s*(\S+)\s*(.*?)\s*$")
+HEADER = re.compile(r"^; Assembly listing for method (.*) \(([^()]*)\)$")
+
+
+def parse_disasm(text):
+    """Returns (instructions, headers): instructions as dicts with offset, bytes, mnemonic and
+    operands, in the order the JIT printed them. Offsets are counted from the code bytes and
+    the offset column is checked against them where there is one."""
+    instructions, headers = [], []
+    offset = 0
+    for line in text.splitlines():
+        h = HEADER.match(line)
+        if h:
+            headers.append((h.group(1), h.group(2)))
+            continue
+        m = DISASM_LINE.match(line)
+        if not m:
+            continue
+        code = bytearray()
+        for group in m.group(2).split():
+            value = int(group, 16)
+            code += value.to_bytes(len(group) // 2, "little")
+        if m.group(1) and int(m.group(1), 16) != offset:
+            raise ValueError(f"disassembly line at 0x{int(m.group(1), 16):x} follows code up to 0x{offset:x}")
+        instructions.append({"offset": offset, "bytes": bytes(code), "mnemonic": m.group(3), "operands": m.group(4)})
+        offset += len(code)
+    return instructions, headers
+
+
+def jit_signature(name):
+    """'Ns.T:M(int,byref):long' -> (['int', 'byref'], 'long', False); instance methods end
+    in ':this' and return void when nothing precedes it."""
+    instance = name.endswith(":this")
+    name = name.removesuffix(":this")
+    params = name[name.rindex("(") + 1:name.rindex(")")]
+    ret = name[name.rindex(")") + 2:] if name[name.rindex(")") + 1:].startswith(":") else "void"
+    return [p for p in params.split(",") if p], ret, instance
+
+
+def expected_jit_signature(signature):
+    params, ret = manifest.parameters(signature)
+    instance = signature.startswith("instance ")
+
+    def jit(t):
+        if t.startswith("ref "):
+            return "byref"
+        if t.startswith("ptr "):
+            return "ptr"
+        if t.startswith("valuetype ") or t.startswith("class "):
+            name = t.split(" ", 1)[1]
+            element = name.removesuffix("[]")
+            return CLR_TYPES.get(element, element) + name[len(element):]
+        return JIT_TYPES.get(t, t)
+
+    return [jit(p) for p in params], jit(ret), instance
+
+
+def offsets_to_check(text):
+    """(what, offset) for every code offset in the GC and unwind dumps. CFI code offsets are
+    relative to the start of their fragment (the method or a funclet)."""
+    found = []
+    patterns = [
+        (r"Set state of slot \d+ at instr offset 0x([0-9a-fA-F]+)", "gc slot state"),
+        (r"^\s+Offset 0x([0-9a-fA-F]+), size \d+\.", "gc call site"),
+        (r"Defining interruptible range: \[0x([0-9a-fA-F]+), 0x([0-9a-fA-F]+)\)", "gc interruptible range"),
+        (r"Set GS Cookie stack slot to -?\d+, valid from 0x([0-9a-fA-F]+) to 0x([0-9a-fA-F]+)", "gc gs cookie range"),
+        (r"Set prolog size 0x([0-9a-fA-F]+)", "gc prolog size"),
+        (r">>\s+(?:Start|End) offset\s+: 0x([0-9a-fA-F]+)", "cfi range"),
+    ]
+    for pattern, what in patterns:
+        for m in re.finditer(pattern, text, re.M):
+            for group in m.groups():
+                found.append((what, int(group, 16)))
+    for offset in cfi_ops(text):
+        found.append(("cfi", offset))
+    return found
+
+
+def cfi_ops(text):
+    """{method code offset: [(op, DWARF register, value)]} from the CFI dump."""
+    ops = {}
+    start = 0
+    for line in text.splitlines():
+        m = re.search(r">> Start offset\s+: 0x([0-9a-fA-F]+)", line)
+        if m:
+            start = int(m.group(1), 16)
+            continue
+        m = re.search(r"CodeOffset: 0x([0-9a-fA-F]+) Op: (\w+)(?: DwarfReg:0x([0-9a-fA-F]+))?(?: Offset:0x([0-9a-fA-F]+))?",
+                      line)
+        if m:
+            reg = int(m.group(3), 16) if m.group(3) else None
+            value = int(m.group(4), 16) if m.group(4) else None
+            ops.setdefault(start + int(m.group(1), 16), []).append((m.group(2), reg, value))
+    return ops
+
+
+# ---- Decoding -------------------------------------------------------------------------
+
+ENCODING = re.compile(r"^\s*(.*?)\s*@ encoding: \[([^\]]*)\]")
+
+
+def mc_listing(output):
+    """[(text, bytes)] from llvm-mc -show-encoding output."""
+    result = []
+    for line in output.splitlines():
+        m = ENCODING.match(line)
+        if not m:
+            continue
+        text = re.sub(r"\s+", " ", m.group(1).replace("\t", " ")).strip()
+        result.append((text, bytes(int(b, 16) for b in m.group(2).split(","))))
+    return result
+
+
+def decode(code, mode):
+    cfg = MODES[mode]
+    rc, out, err = run(["llvm-mc", "--disassemble", "-show-encoding", *cfg["triple"]],
+                       stdin=" ".join(f"0x{b:02x}" for b in code) + "\n")
+    problems = [line.strip() for line in err.splitlines() if "warning" in line or "error" in line]
+    if rc != 0 and not problems:
+        problems.append(f"llvm-mc exited with status {rc}")
+    instructions, offset = [], 0
+    for text, encoding in mc_listing(out):
+        instructions.append({"offset": offset, "bytes": encoding, "text": text})
+        offset += len(encoding)
+    return instructions, problems
+
+
+def reassemble(instructions, mode):
+    cfg = MODES[mode]
+    source = ".syntax unified\n" + cfg["directive"] + "\n" + "".join(i["text"] + "\n" for i in instructions)
+    rc, out, err = run(["llvm-mc", "-show-encoding", *cfg["triple"]], stdin=source)
+    listing = mc_listing(out)
+    problems = [line.strip() for line in err.splitlines() if "error" in line or "warning" in line]
+    if rc != 0 and not problems:
+        problems.append(f"llvm-mc exited with status {rc}")
+    if len(listing) != len(instructions):
+        problems.append(f"{len(instructions)} instructions reassembled to {len(listing)}")
+        return problems
+    for i, (text, encoding) in zip(instructions, listing):
+        if encoding != i["bytes"]:
+            problems.append(f"0x{i['offset']:x} '{i['text']}' reassembles to {encoding.hex()} instead of {i['bytes'].hex()}")
+    return problems
+
+
+def wrap_for_gate(code, path):
+    source = ".syntax unified\n.arm\n.text\n" + "".join(
+        f".inst 0x{int.from_bytes(code[i:i + 4], 'little'):08x}\n" for i in range(0, len(code) - len(code) % 4, 4))
+    rc, _, err = run(["llvm-mc", "-filetype=obj", *MODES["armv6"]["triple"], "-o", path], stdin=source)
+    return None if rc == 0 else err.strip() or f"llvm-mc exited with status {rc}"
+
+
+# ---- Mnemonic normalization -----------------------------------------------------------
+
+CONDITIONS = {"cs": "hs", "cc": "lo"}
+# The JIT's breakpoint is a permanently undefined instruction, which LLVM prints as 'trap'
+# or 'udf'.
+JIT_ALIASES = {"vcmp.0": "vcmp", "nop.w": "nop", "neg": "rsb", "ldmia": "ldm", "stmia": "stm", "ldmfd": "ldm",
+               "stmfd": "stmdb", "bkpt": "udf"}
+LLVM_ALIASES = {"ldmia": "ldm", "stmia": "stm", "ldmfd": "ldm", "stmfd": "stmdb", "negs": "rsbs", "neg": "rsb",
+                "cpy": "mov", "trap": "udf"}
+# Data-processing mnemonics whose 16-bit Thumb forms set the flags outside an IT block
+# whether the JIT asked for it or not.
+FLAG_SETTING = {"add", "sub", "mov", "and", "orr", "eor", "bic", "mvn", "lsl", "lsr", "asr", "ror", "adc", "sbc",
+                "rsb", "mul"}
+
+
+def base_mnemonic(mnemonic, aliases):
+    m = mnemonic.lower()
+    if m in aliases:
+        m = aliases[m]
+    m = m.split(".", 1)[0]
+    m = aliases.get(m, m)
+    for long_form, short_form in CONDITIONS.items():
+        if m.startswith("b") and m[1:] == long_form:
+            m = "b" + short_form
+    return m
+
+
+# Mnemonics that name the same encoding: A32 'mov rd, rm, <shift> #n' prints as the shift.
+EQUIVALENT = [{"mov", "lsl"}, {"mov", "lsr"}, {"mov", "asr"}, {"mov", "ror"}, {"movs", "lsls"}, {"movs", "lsrs"},
+              {"movs", "asrs"}, {"movs", "rors"}, {"add", "adr"}, {"sub", "adr"}]
+
+
+def same_mnemonic(jit, llvm, mode):
+    # A single-register push or pop is a pre-indexed store or post-indexed load.
+    llvm = re.sub(r"^ldr(?:\.w)? (\w+), \[sp\], #4$", r"pop {\1}", llvm)
+    llvm = re.sub(r"^str(?:\.w)? (\w+), \[sp, #-4\]!$", r"push {\1}", llvm)
+    a = base_mnemonic(jit, JIT_ALIASES)
+    b = base_mnemonic(llvm.split(" ", 1)[0], LLVM_ALIASES)
+    if a == b or {a, b} in EQUIVALENT:
+        return True
+    if mode == "armv7":
+        def strip(m):
+            return m[:-1] if m.endswith("s") and m[:-1] in FLAG_SETTING else m
+        return strip(a) == strip(b)
+    return False
+
+
+# ---- Prolog CFI -----------------------------------------------------------------------
+
+REGISTER_LIST = re.compile(r"\{([^}]*)\}")
+
+
+def register_numbers(text):
+    """DWARF numbers of the registers in a {..} list (r0-r15: 0-15, d0-d31: 256-287)."""
+    m = REGISTER_LIST.search(text)
+    if not m:
+        return None
+    numbers = []
+    for item in m.group(1).split(","):
+        item = item.strip()
+        names = item.split("-") if "-" in item else [item]
+        nums = []
+        for name in names:
+            name = {"sp": "r13", "lr": "r14", "pc": "r15", "fp": "r11", "ip": "r12", "sb": "r9", "sl": "r10"}.get(name, name)
+            if name[0] not in "rd" or not name[1:].isdigit():
+                return None
+            nums.append((256 if name[0] == "d" else 0) + int(name[1:]))
+        numbers.extend(range(nums[0], nums[-1] + 1))
+    return numbers
+
+
+def stack_decrement(text):
+    """(bytes, registers) an instruction pushes, or None if it does not adjust SP by a
+    decodable amount."""
+    mnemonic, _, operands = text.partition(" ")
+    base = mnemonic.split(".")[0]
+    regs = register_numbers(operands)
+    if base == "push" or (base == "stmdb" and operands.startswith("sp!")):
+        return (4 * len(regs), regs) if regs is not None else None
+    if base == "vpush":
+        return (8 * len(regs), regs) if regs is not None else None
+    if base in ("sub", "subw"):
+        m = re.fullmatch(r"sp, (?:sp, )?#(\d+)", operands)
+        return (int(m.group(1)), []) if m else None
+    if base == "str":
+        m = re.fullmatch(r"(r\d+|lr), \[sp, #-4\]!", operands)
+        return (4, register_numbers("{" + m.group(1) + "}")) if m else None
+    return None
+
+
+def check_cfi(text, decoded):
+    problems = []
+    by_end = {i["offset"] + len(i["bytes"]): i for i in decoded}
+    for offset, ops in sorted(cfi_ops(text).items()):
+        adjust = sum(v for op, _, v in ops if op == "AdjustCfaOffset")
+        saved = {reg for op, reg, _ in ops if op == "RelOffset"}
+        insn = by_end.get(offset)
+        if insn is None:
+            continue
+        effect = stack_decrement(insn["text"])
+        if effect is None:
+            if adjust and not re.match(r"mov(\.w)? sp, ", insn["text"]):
+                problems.append(f"CFI at 0x{offset:x} adjusts the CFA by {adjust} after '{insn['text']}'")
+            continue
+        size, regs = effect
+        if adjust != size:
+            problems.append(f"CFI at 0x{offset:x} adjusts the CFA by {adjust}, '{insn['text']}' by {size}")
+        if not saved <= set(regs):
+            problems.append(f"CFI at 0x{offset:x} saves DWARF registers {sorted(saved - set(regs))} that "
+                            f"'{insn['text']}' does not push")
+    return problems
+
+
+# ---- ELF ------------------------------------------------------------------------------
+
+def method_in_object(gate, path):
+    """(code bytes, relocation count) of the single managed method in an ILC object."""
+    with open(path, "rb") as f:
+        elf = gate.Elf(memoryview(f.read()))
+    candidates = []
+    for sym in elf.symbols() or []:
+        if sym.type != gate.STT_FUNC or sym.size == 0 or sym.shndx >= len(elf.sections):
+            continue
+        section = elf.sections[sym.shndx]
+        if section.name == "__managedcode":
+            candidates.append((sym, section))
+    if len(candidates) != 1:
+        raise ValueError(f"{len(candidates)} managed method symbols in {path}")
+    sym, section = candidates[0]
+    start = (sym.value & ~1)
+    code = bytes(elf.contents(section)[start:start + sym.size])
+    relocations = 0
+    for rel in elf.find(gate.SHT_REL) + elf.find(gate.SHT_RELA):
+        if rel.info != section.index:
+            continue
+        entry = 8 if rel.type == gate.SHT_REL else 12
+        data = elf.contents(rel)
+        for i in range(0, len(data), entry):
+            r_offset = int.from_bytes(data[i:i + 4], "little")
+            if start <= r_offset < start + sym.size:
+                relocations += 1
+    return code, relocations
+
+
+# ---- One method -----------------------------------------------------------------------
+
+class Context:
+    def __init__(self, args):
+        self.args = args
+        self.gate = load_gate_module(args.gate)
+        self.nyi = re.compile(args.nyi_pattern)
+
+
+def ilc(ctx, row, opt, jit, workdir, checked):
+    assembly = row["type"].rsplit(",", 1)[1].strip()
+    os.makedirs(workdir, exist_ok=True)
+    tag = "checked" if checked else "release"
+    stdout_file = os.path.join(workdir, f"{tag}.jit.txt")
+    hex_file = os.path.join(workdir, f"{tag}.hex")
+    for path in (stdout_file, hex_file):
+        if os.path.exists(path):
+            os.remove(path)
+    cmd = [ctx.args.ilc, os.path.join(ctx.args.corpus, assembly + ".dll"), "-o", os.path.join(workdir, f"{tag}.o"),
+           "--targetos:linux", "--targetarch:arm", f"--jitpath:{jit}",
+           f"-r:{ctx.args.aotsdk}/*.dll", f"-r:{ctx.args.framework}/*.dll",
+           "--singlemethodtypename", row["type"], "--singlemethodname", row["method"], *OPTS[opt],
+           "--codegenopt", f"JitStdOutFile={stdout_file}", "--codegenopt", "JitDisasm=*",
+           "--codegenopt", "JitDisasmWithCodeBytes=1"]
+    if checked:
+        cmd += ["--codegenopt", "JitRawHexCode=*", "--codegenopt", f"JitRawHexCodeFile={hex_file}",
+                "--codegenopt", "JitGCDump=*", "--codegenopt", "JitUnwindDump=*"]
+    rc, out, err = run(cmd)
+    with open(os.path.join(workdir, f"{tag}.ilc.log"), "w") as f:
+        f.write(" ".join(cmd) + "\n\n" + out + err)
+    text = open(stdout_file, errors="replace").read() if os.path.exists(stdout_file) else ""
+    raw = open(hex_file).read().strip() if checked and os.path.exists(hex_file) else ""
+    return rc, out + err, text, bytes.fromhex(raw) if raw else b""
+
+
+def check_method(ctx, row, opt):
+    mode = ctx.args.mode
+    workdir = os.path.join(ctx.args.out, "rows", safe_name(row["id"]), opt)
+    result = {"id": row["id"], "opt": opt, "mode": mode, "status": row["status"], "errors": [], "notes": []}
+    errors, notes = result["errors"], result["notes"]
+    expect_compile = mode == "armv7" or row["status"] == "ok"
+
+    rc, log, text, code = ilc(ctx, row, opt, ctx.args.jit, workdir, checked=True)
+    try:
+        instructions, headers = parse_disasm(text)
+    except ValueError as e:
+        errors.append(f"disasm: {e}")
+        instructions, headers = [], []
+    compiled = rc == 0 and bool(code) and len(headers) == 1
+    result["compiled"] = compiled
+    if not compiled:
+        explicit = [line for line in (log + "\n" + text).splitlines() if ctx.nyi.search(line)]
+        reported = [line for line in log.splitlines() if re.match(r"\s*(Error|error|Unhandled exception)", line)]
+        last = [line for line in log.splitlines() if line.strip()][-1:]
+        result["failure"] = (explicit or reported or last or [""])[0].strip()[:300]
+        if expect_compile:
+            errors.append(f"did not compile (ILC exit status {rc}): {result['failure']}")
+        elif not explicit:
+            errors.append(f"failed without an explicit NYI (ILC exit status {rc}): {result['failure']}")
+        if ctx.args.release_jit:
+            rrc, rlog, rtext, _ = ilc(ctx, row, opt, ctx.args.release_jit, workdir, checked=False)
+            if rrc == 0 and "; Assembly listing for method" in rtext:
+                errors.append("the Release JIT compiled what the Checked JIT rejected")
+        return result
+    if not expect_compile:
+        errors.append(f"compiled, but the manifest expects {row['status']}")
+
+    name, tier = headers[0]
+    result["tier"] = tier
+    expected = expected_jit_signature(row["signature"])
+    if jit_signature(name) != expected:
+        errors.append(f"compiled {name}, expected {'an instance' if expected[2] else 'a static'} method of "
+                      f"({','.join(expected[0])}) returning {expected[1]}")
+    if opt == "fullopts" and "; optimized code" not in text:
+        errors.append(f"-O did not produce optimized code ({tier})")
+    if opt == "minopts" and "; MinOpts code" not in text:
+        errors.append(f"expected MinOpts code ({tier})")
+    total = re.search(r"; Total bytes of code (\d+)", text)
+    if not total or int(total.group(1)) != len(code):
+        errors.append(f"JitRawHexCode has {len(code)} bytes, the listing reports {total.group(1) if total else 'none'}")
+    result["size"] = len(code)
+    if len(code) % MODES[mode]["align"]:
+        errors.append(f"code size {len(code)} is not a multiple of {MODES[mode]['align']}")
+
+    try:
+        object_code, relocations = method_in_object(ctx.gate, os.path.join(workdir, "checked.o"))
+        result["relocations"] = relocations
+        if row["status"] == "ok":
+            if relocations:
+                errors.append(f"{relocations} relocations in an 'ok' method")
+            elif object_code != code:
+                errors.append("the ILC object holds other bytes than JitRawHexCode")
+    except ValueError as e:
+        errors.append(str(e))
+
+    decoded, problems = decode(code, mode)
+    result["instructions"] = len(decoded)
+    errors += [f"decode: {p}" for p in problems]
+    if sum(len(i["bytes"]) for i in decoded) != len(code):
+        errors.append(f"decoded {sum(len(i['bytes']) for i in decoded)} of {len(code)} bytes")
+    if any("<unknown>" in i["text"] for i in decoded):
+        errors.append("decode: <unknown> instruction")
+    if decoded:
+        errors += [f"reassemble: {p}" for p in reassemble(decoded, mode)]
+    with open(os.path.join(workdir, "decoded.s"), "w") as f:
+        f.writelines(f"{i['offset']:06x}  {i['bytes'][::-1].hex()}  {i['text']}\n" for i in decoded)
+
+    if mode == "armv6" and not len(code) % 4:
+        problem = wrap_for_gate(code, os.path.join(workdir, "gate.o"))
+        if problem:
+            errors.append(f"wrapping for the ISA gate: {problem}")
+
+    # Instructions the JIT prints before it fills in a relocation or a label address show
+    # placeholder bytes.
+    placeholders = {i["offset"] for i in instructions if re.search(r"\b(RELOC|ADDRESS)\b", i["operands"])}
+    result["placeholders"] = len(placeholders)
+    by_offset = {i["offset"]: i for i in decoded}
+    mismatches = []
+    for i in instructions:
+        d = by_offset.get(i["offset"])
+        actual = code[i["offset"]:i["offset"] + len(i["bytes"])]
+        if i["bytes"] != actual and i["offset"] not in placeholders:
+            mismatches.append(f"0x{i['offset']:x} {i['mnemonic']}: the listing shows {i['bytes'].hex()}, "
+                              f"the code has {actual.hex()}")
+        elif d is None or len(d["bytes"]) != len(i["bytes"]):
+            mismatches.append(f"0x{i['offset']:x} {i['mnemonic']}: not an instruction of the same size in the decoded code")
+        elif not same_mnemonic(i["mnemonic"], d["text"], mode):
+            mismatches.append(f"0x{i['offset']:x} JIT '{i['mnemonic']} {i['operands']}' vs '{d['text']}'")
+    if len(instructions) != len(decoded):
+        mismatches.append(f"the JIT lists {len(instructions)} instructions, the decoder {len(decoded)}")
+    if sum(len(i["bytes"]) for i in instructions) != len(code):
+        mismatches.append(f"the JIT lists {sum(len(i['bytes']) for i in instructions)} of {len(code)} code bytes")
+    errors += [f"disasm: {m}" for m in mismatches[:10]]
+    if len(mismatches) > 10:
+        errors.append(f"disasm: {len(mismatches) - 10} more mismatches")
+
+    boundaries = {i["offset"] for i in decoded} | {len(code)}
+    for what, offset in offsets_to_check(text):
+        if offset not in boundaries or offset % MODES[mode]["align"]:
+            errors.append(f"{what} offset 0x{offset:x} is not an instruction boundary")
+    errors += check_cfi(text, decoded)
+
+    if ctx.args.release_jit:
+        rrc, rlog, rtext, _ = ilc(ctx, row, opt, ctx.args.release_jit, workdir, checked=False)
+        try:
+            rinstructions, rheaders = parse_disasm(rtext)
+        except ValueError as e:
+            errors.append(f"Release disasm: {e}")
+            rinstructions, rheaders = [], []
+        if rrc != 0 or len(rheaders) != 1:
+            errors.append(f"the Release JIT did not compile it (ILC exit status {rrc})")
+        elif [(i["offset"], i["bytes"]) for i in rinstructions] != [(i["offset"], i["bytes"]) for i in instructions]:
+            errors.append("the Release JIT's code bytes differ from the Checked JIT's")
+    return result
+
+
+# ---- Driver ---------------------------------------------------------------------------
+
+def run_gate(ctx, results):
+    """Runs the ISA gate once over the wrapped code of every compiled method."""
+    paths = {}
+    for r in results:
+        path = os.path.join(ctx.args.out, "rows", safe_name(r["id"]), r["opt"], "gate.o")
+        if r.get("compiled") and os.path.exists(path):
+            paths[path] = r
+    if not paths:
+        return
+    report = os.path.join(ctx.args.out, "isa-gate.json")
+    rc, out, err = run([sys.executable, ctx.args.gate, "--quiet", "--json", report, *paths], timeout=3600)
+    if rc not in (0, 1) or not os.path.exists(report):
+        for r in paths.values():
+            r["errors"].append(f"ISA gate failed to run (exit status {rc}): {err.strip()[:200]}")
+        return
+    with open(report) as f:
+        data = json.load(f)
+    for entry in data["inputs"]:
+        r = paths.get(entry["path"])
+        if r is None:
+            continue
+        if entry.get("error"):
+            r["errors"].append(f"ISA gate: {entry['error']}")
+        for member in entry.get("members", []):
+            for v in member["violations"][:5]:
+                r["errors"].append(f"ISA gate: {v['kind']} at 0x{(v.get('offset') or 0):x}: {v.get('text') or ''}")
+            if len(member["violations"]) > 5:
+                r["errors"].append(f"ISA gate: {len(member['violations']) - 5} more violations")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--mode", choices=MODES, required=True)
+    parser.add_argument("--jit", required=True)
+    parser.add_argument("--release-jit")
+    parser.add_argument("--out", required=True)
+    parser.add_argument("--manifest", required=True)
+    parser.add_argument("--corpus", required=True)
+    parser.add_argument("--ilc", required=True)
+    parser.add_argument("--aotsdk", required=True)
+    parser.add_argument("--framework", required=True)
+    parser.add_argument("--gate", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts",
+                                                       "armv6-isa-check.py"))
+    parser.add_argument("--filter", help="only rows whose id matches this regular expression")
+    parser.add_argument("--jobs", type=int, default=os.cpu_count())
+    parser.add_argument("--nyi-pattern", default=r"NYI",
+                        help="regular expression that an explicit compile failure prints")
+    args = parser.parse_args()
+    args.jit = os.path.abspath(args.jit)
+    args.release_jit = os.path.abspath(args.release_jit) if args.release_jit else None
+    ctx = Context(args)
+    rows = [r for r in manifest.read_manifest(args.manifest) if not r["status"].startswith("skip:")]
+    if args.filter:
+        rows = [r for r in rows if re.search(args.filter, r["id"])]
+    os.makedirs(args.out, exist_ok=True)
+    tasks = [(r, opt) for r in rows for opt in OPTS]
+    results = []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
+        futures = [pool.submit(check_method, ctx, r, opt) for r, opt in tasks]
+        for future in futures:
+            results.append(future.result())
+    if args.mode == "armv6":
+        run_gate(ctx, results)
+
+    summary = {"mode": args.mode, "jit": args.jit, "release_jit": args.release_jit, "rows": len(rows),
+               "methods": len(results), "passed": 0, "failed": 0, "by_status": {}}
+    with open(os.path.join(args.out, "results.jsonl"), "w") as f:
+        for r in results:
+            r["result"] = "fail" if r["errors"] else "pass"
+            summary["passed" if not r["errors"] else "failed"] += 1
+            key = f"{r['status'].split(':')[0]} {'compiled' if r.get('compiled') else 'failed'} {r['result']}"
+            summary["by_status"][key] = summary["by_status"].get(key, 0) + 1
+            f.write(json.dumps(r) + "\n")
+    with open(os.path.join(args.out, "summary.json"), "w") as f:
+        json.dump(summary, f, indent=1)
+    for r in results:
+        if r["errors"]:
+            print(f"FAIL {r['id']} {r['opt']}: " + "; ".join(r["errors"][:3]))
+    for key, count in sorted(summary["by_status"].items()):
+        print(f"  {count:5} {key}")
+    print(f"{args.mode}: {summary['passed']} of {summary['methods']} method compilations passed; "
+          f"results in {args.out}/results.jsonl")
+    sys.exit(1 if summary["failed"] else 0)
+
+
+if __name__ == "__main__":
+    main()
