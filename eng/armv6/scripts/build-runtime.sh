@@ -2,7 +2,7 @@
 set -euo pipefail
 source "$(dirname "$0")/common.sh"
 require_repo
-[[ $# -ge 1 ]] || die "Usage: build-runtime.sh host|armv7|armv6 [extra build.sh arguments]"
+[[ $# -ge 1 ]] || die "Usage: build-runtime.sh host|armv7|armv6|armv6-jit [extra build.sh arguments]"
 mode="$1"; shift
 config="${CONFIG:-Release}"
 case "$config" in Debug|Checked|Release) ;; *) die "Invalid CONFIG";; esac
@@ -23,6 +23,13 @@ case "$mode" in
     export ROOTFS_DIR="${ROOTFS_DIR:-$WORK/sysroots/armv6}"
     check_rootfs "$ROOTFS_DIR" armv6
     cmd=(./build.sh clr.nativeaotruntime+libs.native -a armv6 --cross -rc "$config" -lc Release /p:RunAnalyzers=false)
+    ;;
+  armv6-jit)
+    # The JITs that run on the build host and target other architectures, including the
+    # ARMv6 one (clrjit_unix_armv6_<host>). Keep these artifacts apart from a host build of
+    # ILC, which would package every cross JIT it finds.
+    unset ROOTFS_DIR
+    cmd=(./build.sh clr.alljitscommunity -rc "$config" /p:RunAnalyzers=false)
     ;;
   *) die "Unknown build mode: $mode";;
 esac
