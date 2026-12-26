@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Manifests and comparisons of native build outputs for zero-diff.sh.
+"""Manifests and comparisons of native build outputs for zero-diff.sh and jit-zero-diff.sh.
 
   zero-diff.py manifest DIR            print a JSON manifest of every file under DIR
   zero-diff.py compare BASE HEAD       compare two manifests; exit 1 on a difference
@@ -9,14 +9,20 @@ changes without a change in code or data: DWARF (it records line numbers, so add
 lines to a shared header changes it), the .gnu_debuglink CRC of the separate debug
 file, the GNU build ID (a hash over the file before its debug information was split
 off) and the commit in the version string. Raw hashes are reported as well. Debug
-files (.dbg) are compared raw only.
+files (.dbg) are compared raw only. With --raw, files must be byte-identical.
+
+When both builds are on disk, a differing ELF file is explained by the sections and
+symbols whose contents differ (a symbol's bytes together with the relocations in it)
+and a disassembly diff of the first differing function.
 """
 import argparse
+import bisect
 import difflib
 import hashlib
 import json
 import os
 import re
+import shlex
 import struct
 import subprocess
 import sys
@@ -24,8 +30,15 @@ import tempfile
 
 OBJCOPY = os.environ.get("LLVM_OBJCOPY", "llvm-objcopy")
 OBJDUMP = os.environ.get("LLVM_OBJDUMP", "llvm-objdump")
+OBJDUMP_ARGS = shlex.split(os.environ.get("LLVM_OBJDUMP_ARGS", ""))
 SCCSID = re.compile(rb"(@\(#\)Version [0-9.]+ @Commit: )([0-9a-f]{40})")
-SHT_NOTE = 7
+SHT_SYMTAB, SHT_RELA, SHT_NOTE, SHT_NOBITS, SHT_REL, SHT_DYNSYM, SHT_SYMTAB_SHNDX = 2, 4, 7, 8, 9, 11, 18
+SHF_EXECINSTR = 4
+SHN_LORESERVE, SHN_XINDEX = 0xFF00, 0xFFFF
+STT_FUNC, STT_SECTION = 2, 3
+EM_ARM = 40
+# Larger files are only disassembled one differing function at a time.
+WHOLE_FILE_DIFF_LIMIT = 8 << 20
 
 
 def sha256(data):
@@ -73,6 +86,156 @@ def zero_build_id(data):
     return bytes(data)
 
 
+def _cstring(data, offset):
+    return data[offset:data.index(b"\0", offset)].decode("utf-8", "replace")
+
+
+def _unique(names):
+    """Numbers repeated names (name, name#1, ...) so that both files key them alike."""
+    seen = {}
+    for name in names:
+        count = seen.get(name, 0)
+        seen[name] = count + 1
+        yield f"{name}#{count}" if count else name
+
+
+class Elf:
+    """The sections and symbols of a little-endian ELF file, for comparing two builds."""
+
+    def __init__(self, data):
+        if data[:4] != b"\x7fELF" or data[5] != 1:
+            raise ValueError("not a little-endian ELF file")
+        self.data = data
+        self.wide = data[4] == 2
+        e_type, machine = struct.unpack_from("<HH", data, 0x10)
+        self.relocatable = e_type == 1
+        self.arm = machine == EM_ARM
+        if self.wide:
+            shoff, = struct.unpack_from("<Q", data, 0x28)
+            shentsize, shnum, shstrndx = struct.unpack_from("<HHH", data, 0x3a)
+            header = "<IIQQQQIIQQ"
+        else:
+            shoff, = struct.unpack_from("<I", data, 0x20)
+            shentsize, shnum, shstrndx = struct.unpack_from("<HHH", data, 0x2e)
+            header = "<IIIIIIIIII"
+        self.sections = []
+        if shoff:
+            first = struct.unpack_from(header, data, shoff)
+            shnum = shnum or first[5]
+            shstrndx = first[6] if shstrndx == SHN_XINDEX else shstrndx
+            self.sections = [struct.unpack_from(header, data, shoff + i * shentsize) for i in range(shnum)]
+        names = self.sections[shstrndx][4] if self.sections else 0
+        self.names = list(_unique(_cstring(data, names + s[0]) for s in self.sections))
+
+    def content(self, index, start=0, length=None):
+        _, kind, _, _, offset, size, *_ = self.sections[index]
+        if kind == SHT_NOBITS:
+            return b""
+        end = offset + size if length is None else min(offset + start + length, offset + size)
+        return self.data[offset + start:end]
+
+    def section_digests(self):
+        result = {}
+        for i, name in enumerate(self.names[1:], 1):
+            content = self.content(i)
+            result[name] = (len(content), sha256(content))
+        return result
+
+    def _symbols(self, table):
+        """Yields (name, section, offset, size, type) for the entries of a symbol table."""
+        _, _, _, _, offset, size, link, _, _, entsize = self.sections[table]
+        strings = self.sections[link][4]
+        extended = next((self.content(i) for i, s in enumerate(self.sections)
+                         if s[1] == SHT_SYMTAB_SHNDX and s[6] == table), b"")
+        for i in range(size // entsize):
+            if self.wide:
+                name, info, _, shndx, value, length = struct.unpack_from("<IBBHQQ", self.data, offset + i * entsize)
+            else:
+                name, value, length, info, _, shndx = struct.unpack_from("<IIIBBH", self.data, offset + i * entsize)
+            if shndx == SHN_XINDEX and extended:
+                shndx, = struct.unpack_from("<I", extended, 4 * i)
+            kind = info & 0xF
+            if self.arm and kind == STT_FUNC:
+                value &= ~1
+            yield _cstring(self.data, strings + name), shndx, value, length, kind
+
+    def symbol_digests(self):
+        """Maps each defined symbol to its section, offset, size and a hash of its bytes
+        with the relocations that apply to them, and returns the function symbols too.
+
+        Mapping symbols ($a, $t, $d) are left out. Relocations are only attributed in
+        relocatable files, where their offsets are relative to a section.
+        """
+        tables = [i for i, s in enumerate(self.sections) if s[1] == SHT_SYMTAB]
+        tables = tables or [i for i, s in enumerate(self.sections) if s[1] == SHT_DYNSYM]
+        if not tables:
+            return {}, set()
+        entries = list(self._symbols(tables[0]))
+        defined = []
+        for index, (name, shndx, value, length, kind) in enumerate(entries):
+            if not name or name.startswith("$") or not 0 < shndx < SHN_LORESERVE or shndx >= len(self.sections):
+                continue
+            start = value if self.relocatable else value - self.sections[shndx][3]
+            defined.append((name, shndx, start, length, index))
+        keys = list(_unique(name for name, *_ in defined))
+        relocations = {key: [] for key in keys}
+        if self.relocatable:
+            starts = {}
+            for key, (_, shndx, start, length, _) in zip(keys, defined):
+                starts.setdefault(shndx, []).append((start, start + length, key))
+            for ranges in starts.values():
+                ranges.sort()
+            for i, section in enumerate(self.sections):
+                if section[1] not in (SHT_REL, SHT_RELA) or section[6] != tables[0]:
+                    continue
+                ranges = starts.get(section[7], [])
+                lows = [r[0] for r in ranges]
+                fmt = ("<QQq" if section[1] == SHT_RELA else "<QQ") if self.wide else \
+                    ("<IIi" if section[1] == SHT_RELA else "<II")
+                for entry in struct.iter_unpack(fmt, self.content(i)):
+                    offset, info, addend = entry[0], entry[1], entry[2] if len(entry) > 2 else 0
+                    symbol, kind = (info >> 32, info & 0xFFFFFFFF) if self.wide else (info >> 8, info & 0xFF)
+                    at = bisect.bisect_right(lows, offset) - 1
+                    if at < 0 or offset >= ranges[at][1]:
+                        continue
+                    target = entries[symbol] if symbol < len(entries) else ("", 0, 0, 0, 0)
+                    name = target[0]
+                    if target[4] == STT_SECTION and 0 < target[1] < len(self.names):
+                        name = self.names[target[1]]
+                    relocations[ranges[at][2]].append(f"{offset - ranges[at][0]}:{kind}:{name}:{addend}")
+        digests, functions = {}, set()
+        for key, (_, shndx, start, length, index) in zip(keys, defined):
+            content = self.content(shndx, start, length)
+            digests[key] = (shndx, start, length, sha256(content + "\n".join(relocations[key]).encode()))
+            if entries[index][4] == STT_FUNC and self.sections[shndx][2] & SHF_EXECINSTR and "#" not in key:
+                functions.add(key)
+        return digests, functions
+
+
+def elf_differences(base_path, head_path, limit=40):
+    """The sections and symbols of two ELF files whose contents differ, and the first
+    differing function, if any."""
+    with open(base_path, "rb") as f:
+        base = Elf(f.read())
+    with open(head_path, "rb") as f:
+        head = Elf(f.read())
+    base_sections, head_sections = base.section_digests(), head.section_digests()
+    sections = [f"{name} ({base_sections.get(name, ('-',))[0]} -> {head_sections.get(name, ('-',))[0]} bytes)"
+                for name in dict.fromkeys([*base_sections, *head_sections])
+                if base_sections.get(name) != head_sections.get(name)]
+    (base_symbols, functions), (head_symbols, _) = base.symbol_digests(), head.symbol_digests()
+    names = sorted(set(base_symbols) | set(head_symbols),
+                   key=lambda n: (*(base_symbols.get(n) or head_symbols[n])[:2], n))
+    symbols = [n for n in names if base_symbols.get(n, (0,) * 4)[3] != head_symbols.get(n, (0,) * 4)[3]]
+    # Code that refers to code in the same section changes with the layout, so a symbol
+    # that changed size is the better hint.
+    resized = [n for n in symbols if base_symbols.get(n, (0,) * 4)[2] != head_symbols.get(n, (0,) * 4)[2]]
+    detail = {"sections": sections, "symbol_count": len(symbols), "symbols": symbols[:limit],
+              "resized_count": len(resized), "resized": resized[:limit]}
+    function = next((n for n in resized + symbols if n in functions and n in head_symbols), None)
+    return detail, function
+
+
 def classify(path, data):
     if path.endswith(".dbg"):
         return "debug"
@@ -110,14 +273,14 @@ def manifest(root):
                 data = f.read()
             kind = classify(path, data)
             normal = normalize(path, kind, data)
-            entry = {"kind": kind, "raw": sha256(data), "normalized": sha256(normal)}
+            entry = {"kind": kind, "size": len(data), "raw": sha256(data), "normalized": sha256(normal)}
             if kind == "archive":
                 entry["members"] = [{"index": i, "name": n, "normalized": sha256(b)} for i, n, b in ar_members(normal)]
             files[os.path.relpath(path, root)] = entry
     return {"root": os.path.abspath(root), "files": files}
 
 
-def disassembly(path, member=None):
+def disassembly(path, member=None, symbol=None):
     with tempfile.TemporaryDirectory() as tmp:
         if member is not None:
             with open(path, "rb") as f:
@@ -125,13 +288,14 @@ def disassembly(path, member=None):
             path = os.path.join(tmp, "member.o")
             with open(path, "wb") as f:
                 f.write(body)
-        result = subprocess.run([OBJDUMP, "-dr", path], capture_output=True, text=True)
+        args = [OBJDUMP, "-dr", *OBJDUMP_ARGS] + ([f"--disassemble-symbols={symbol}"] if symbol else [])
+        result = subprocess.run(args + [path], capture_output=True, text=True)
     lines = result.stdout.splitlines()
     return [line for line in lines if not line.startswith(path)]
 
 
 def explain(base_root, head_root, name, base, head):
-    """Describes where two normalized files differ, down to the archive member."""
+    """Describes where two files differ, down to the archive member or ELF symbol."""
     detail = {"file": name}
     comparable = all(root and os.path.isfile(os.path.join(root, name)) for root in (base_root, head_root))
     if base["kind"] == "archive" and head["kind"] == "archive":
@@ -146,8 +310,18 @@ def explain(base_root, head_root, name, base, head):
                         disassembly(os.path.join(head_root, name), h["index"]))
                     break
     elif comparable and base["kind"] in ("object", "linked"):
-        detail["diff"] = _diff(disassembly(os.path.join(base_root, name)),
-                               disassembly(os.path.join(head_root, name)))
+        base_path, head_path = os.path.join(base_root, name), os.path.join(head_root, name)
+        function = None
+        try:
+            differences, function = elf_differences(base_path, head_path)
+            detail.update(differences)
+        except (ValueError, struct.error) as e:
+            detail["elf_error"] = str(e)
+        if function:
+            detail["function"] = function
+            detail["diff"] = _diff(disassembly(base_path, symbol=function), disassembly(head_path, symbol=function))
+        elif os.path.getsize(base_path) <= WHOLE_FILE_DIFF_LIMIT:
+            detail["diff"] = _diff(disassembly(base_path), disassembly(head_path))
     return detail
 
 
@@ -155,8 +329,10 @@ def _diff(a, b, limit=40):
     return list(difflib.unified_diff(a, b, "base", "head", n=2, lineterm=""))[:limit]
 
 
-def compare(base, head):
+def compare(base, head, raw=False):
     report = {"identical": [], "raw_only": [], "different": [], "missing": [], "extra": []}
+    if raw:
+        report["raw_different"] = []
     base_files, head_files = base["files"], head["files"]
     report["missing"] = sorted(set(base_files) - set(head_files))
     report["extra"] = sorted(set(head_files) - set(base_files))
@@ -166,9 +342,11 @@ def compare(base, head):
             report["identical"].append(name)
         elif b["kind"] == "debug" or b["normalized"] == h["normalized"]:
             report["raw_only"].append(name)
+            if raw:
+                report["raw_different"].append(explain(base.get("root"), head.get("root"), name, b, h))
         else:
             report["different"].append(explain(base.get("root"), head.get("root"), name, b, h))
-    report["pass"] = not (report["different"] or report["missing"] or report["extra"])
+    report["pass"] = not (report["different"] or report["missing"] or report["extra"] or (raw and report["raw_only"]))
     return report
 
 
@@ -190,13 +368,15 @@ def main():
         base = json.load(f)
     with open(args.head) as f:
         head = json.load(f)
-    report = compare(base, head)
-    if args.raw and report["raw_only"]:
-        report["pass"] = False
+    report = compare(base, head, args.raw)
     json.dump(report, sys.stdout, indent=1)
     print()
-    for item in report["different"]:
-        print(f"DIFFERENT {item['file']} {', '.join(item.get('members', []))}", file=sys.stderr)
+    for item in report["different"] + report.get("raw_different", []):
+        where = item.get("members") or item.get("sections") or []
+        print(f"DIFFERENT {item['file']} {', '.join(where[:10])}", file=sys.stderr)
+        if item.get("symbols"):
+            print(f"  {item['symbol_count']} symbols differ, {item['resized_count']} in size; first: "
+                  f"{', '.join((item['resized'] or item['symbols'])[:5])}", file=sys.stderr)
     for name in report["missing"] + report["extra"]:
         print(f"ONLY IN ONE BUILD {name}", file=sys.stderr)
     print(f"{len(report['identical'])} identical, {len(report['raw_only'])} identical without debug information, "
