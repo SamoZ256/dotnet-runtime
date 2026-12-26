@@ -1,8 +1,10 @@
-# Runtime code that assumes managed code is Thumb-2. It compiles to valid A32 for armv6
-# and cannot run before the JIT and ILC emit A32 (M2-M4), so M1 leaves it unchanged.
-# m1.sh thumb-coupled-inventory fails when a count changes, for example after a rebase.
+# Code that assumes managed code is Thumb-2. m1.sh thumb-coupled-inventory fails when a
+# count changes, for example after a rebase.
 #
 # path<TAB>count<TAB>extended regular expression<TAB>why it matters for A32
+#
+# Runtime code. It compiles to valid A32 for armv6 and cannot run before the JIT and ILC
+# emit A32 (M2-M4), so M1 leaves it unchanged.
 src/coreclr/nativeaot/Runtime/CommonMacros.h	1	define THUMB_CODE 1	code pointers carry the Thumb bit on TARGET_ARM
 src/coreclr/nativeaot/Runtime/CommonMacros.inl	2	THUMB_CODE	PCODEToPINSTR/PINSTRToPCODE clear and set the Thumb bit
 src/coreclr/nativeaot/Runtime/RuntimeInstance.cpp	1	startAddress \+ 1; // Set the Thumb bit	method start addresses get the Thumb bit
@@ -15,3 +17,26 @@ src/coreclr/runtime/arm/EHHelpers.S	2	^[[:space:]]+blx[[:space:]]+r[0-9]+	funcle
 src/coreclr/nativeaot/Runtime/StackFrameIterator.cpp	1	\(\(PTR_uint8_t\)controlPC\) - 2\)	return addresses are moved back by a 16-bit Thumb instruction
 src/coreclr/nativeaot/Runtime/unix/NativeContext.cpp	3	ASSIGN_CONTROL_REGS$	redirecting a signal context sets PC but not CPSR.T
 src/coreclr/runtime/arm/AsmMacros_Unix.inc	3	r7	helpers use r7 as the frame pointer like Thumb code; A32 code uses r11
+#
+# Compiler code left to M3. ILC loads the ARMv6 JIT with --jitpath but still writes Thumb
+# symbols, mapping symbols, relocations and stubs; the JIT records Thumb relocations, which
+# its ARMv6 build rejects with NYI_ARMV6.
+src/coreclr/tools/Common/Compiler/ObjectWriter/ObjectWriter.cs	4	thumbBit	method symbols are defined with the Thumb bit (+1)
+src/coreclr/tools/Common/Compiler/ObjectWriter/ObjectWriter.cs	5	IMAGE_REL_BASED_THUMB_	same-section Thumb BL and MOVW/MOVT relocations are resolved in place, BL without the Thumb bit
+src/coreclr/tools/Common/Compiler/ObjectWriter/ElfObjectWriter.cs	1	\$t\.	executable sections get a $t mapping symbol, which marks their code as Thumb
+src/coreclr/tools/Common/Compiler/ObjectWriter/ElfObjectWriter.cs	11	IMAGE_REL_BASED_THUMB_|R_ARM_THM_	Thumb relocation kinds map to R_ARM_THM_MOVW_*, R_ARM_THM_CALL and R_ARM_THM_JUMP24
+src/coreclr/tools/Common/Compiler/ObjectWriter/ElfObjectWriter.cs	1	Tag_THUMB_ISA_use, 3	the build attributes allow Thumb code
+src/coreclr/tools/Common/Compiler/DependencyAnalysis/Relocation.cs	13	IMAGE_REL_BASED_THUMB_	the Thumb-2 relocation kinds and their MOVW/MOVT and BL encoders
+src/coreclr/tools/Common/TypeSystem/Common/TargetDetails.cs	1	return 2;	MinimumCodeAlignment is 2 on ARM; A32 code needs 4
+src/coreclr/tools/Common/JitInterface/CorInfoImpl.cs	4	ARM32_THUMB_	the JIT's ARM relocation kinds are the Thumb-2 ones; ReadyToRun hints BRANCH24 for calls
+src/coreclr/tools/Common/JitInterface/CorInfoImpl.cs	1	CORJIT_FLAG_RELATIVE_CODE_RELOCS	ARM outside Windows asks the JIT for PC-relative MOVW/MOVT addresses
+src/coreclr/tools/Common/Compiler/DependencyAnalysis/Target_ARM/ARMEmitter.cs	42	Builder\.Emit	ILC's ARM stubs are encoded as Thumb-2 with Thumb relocations
+src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/Target_ARM/ARMJumpStubNode.cs	3	encoder\.Emit[A-Z]+\(	jump stubs use the Thumb-2 ARMEmitter
+src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/Target_ARM/ARMReadyToRunGenericHelperNode.cs	29	encoder\.Emit[A-Z]+\(	generic lookup helpers use the Thumb-2 ARMEmitter
+src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/Target_ARM/ARMReadyToRunHelperNode.cs	30	encoder\.Emit[A-Z]+\(	ReadyToRun helpers use the Thumb-2 ARMEmitter
+src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/Target_ARM/ARMTentativeMethodNode.cs	1	encoder\.Emit[A-Z]+\(	tentative method stubs use the Thumb-2 ARMEmitter
+src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/Target_ARM/ARMUnboxingStubNode.cs	2	encoder\.Emit[A-Z]+\(	unboxing stubs use the Thumb-2 ARMEmitter
+src/coreclr/jit/emit.cpp	3	JIT_FLAG_RELATIVE_CODE_RELOCS|ARM32_THUMB_	relocatable MOVW/MOVT addresses are recorded with Thumb relocation kinds
+src/coreclr/jit/codegenarm.cpp	3	JIT_FLAG_RELATIVE_CODE_RELOCS	PC-relative MOVW/MOVT address sequences (NYI_ARMV6)
+src/coreclr/jit/emitarm.cpp	2	ARM32_THUMB_BRANCH24	direct BL and hot/cold B.W record Thumb BRANCH24 relocations (NYI_ARMV6)
+src/coreclr/jit/instr.cpp	1	ARM32_THUMB_BRANCH24	a direct BL is used only when ILC hints Thumb BRANCH24
