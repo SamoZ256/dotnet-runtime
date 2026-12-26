@@ -80,8 +80,8 @@
 #define SFENCE_MEMORY_BARRIER()
 #endif
 #if defined(HOST_ARMV6)
-// DMB ISH not valid on ARMv6
-#define VOLATILE_MEMORY_BARRIER() asm volatile ("mcr p15, 0, r0, c7, c10, 5" : : : "memory")
+// ARMv6 has no DMB. Use the CP15 data memory barrier operation, whose register operand should be zero.
+#define VOLATILE_MEMORY_BARRIER() asm volatile ("mcr p15, 0, %0, c7, c10, 5" : : "r"(0) : "memory")
 #elif defined(HOST_ARM) || defined(HOST_ARM64)
 // This is functionally equivalent to the MemoryBarrier() macro used on ARM on Windows.
 #define VOLATILE_MEMORY_BARRIER() asm volatile ("dmb ish" : : : "memory")
