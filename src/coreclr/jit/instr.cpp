@@ -1764,7 +1764,11 @@ bool CodeGenInterface::validImmForInstr(instruction ins, target_ssize_t imm, ins
 {
     if (GetEmitter()->emitInsIsLoadOrStore(ins) && !instIsFP(ins))
     {
+#ifdef TARGET_ARMV6
+        return emitter::isValidA32LdStOffset(ins, imm);
+#else
         return validDispForLdSt(imm, TYP_INT);
+#endif
     }
 
     bool result = false;
@@ -1776,10 +1780,22 @@ bool CodeGenInterface::validImmForInstr(instruction ins, target_ssize_t imm, ins
                 result = true;
             break;
 
+#ifdef TARGET_ARMV6
+        // A32 has no ORN, so ORR cannot take the complement of an immediate.
+        case INS_orr:
+            result = validImmForAlu(imm);
+            break;
+
+        case INS_orn:
+            break;
+#endif // TARGET_ARMV6
+
         case INS_and:
         case INS_bic:
+#ifndef TARGET_ARMV6
         case INS_orr:
         case INS_orn:
+#endif // !TARGET_ARMV6
         case INS_mvn:
             if (validImmForAlu(imm) || validImmForAlu(~imm))
                 result = true;
@@ -1792,8 +1808,10 @@ bool CodeGenInterface::validImmForInstr(instruction ins, target_ssize_t imm, ins
 
         case INS_addw:
         case INS_subw:
+#ifndef TARGET_ARMV6
             if ((unsigned_abs(imm) <= 0x00000fff) && (flags != INS_FLAGS_SET)) // 12-bit immediate
                 result = true;
+#endif
             break;
 
         case INS_add:
@@ -1847,10 +1865,18 @@ bool CodeGenInterface::validDispForLdSt(target_ssize_t disp, var_types type)
     }
     else
     {
+#ifdef TARGET_ARMV6
+        // Word and unsigned byte accesses take offsets of up to +-4095, halfword and signed byte
+        // accesses only up to +-255.
+        bool isWordOrUnsignedByte = (genTypeSize(type) == 4) || ((genTypeSize(type) == 1) && varTypeIsUnsigned(type));
+        unsigned limit            = isWordOrUnsignedByte ? 0x0fff : 0x00ff;
+        return unsigned_abs(disp) <= limit;
+#else
         if ((disp >= -0x00ff) && (disp <= 0x0fff))
             return true;
         else
             return false;
+#endif
     }
 }
 

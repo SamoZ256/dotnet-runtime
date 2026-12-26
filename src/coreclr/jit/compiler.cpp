@@ -3870,7 +3870,7 @@ bool Compiler::compRsvdRegCheck(FrameLayoutState curState)
     JITDUMP(" Returning true (RISCV64)\n\n");
     return true; // just always assume we'll need it, for now
 
-#else  // TARGET_ARM
+#else // TARGET_ARM
 
     // frame layout:
     //
@@ -3900,6 +3900,10 @@ bool Compiler::compRsvdRegCheck(FrameLayoutState curState)
     // register, since it must use offsets from R11 to access the parent frame.
 
     unsigned maxR11PositiveEncodingOffset = compFloatingPointUsed ? 0x03FC : 0x0FFF;
+#ifdef TARGET_ARMV6
+    // Any local may be accessed with an A32 halfword or signed byte load or store, which only reach +-255.
+    maxR11PositiveEncodingOffset = 0x00FF;
+#endif
     JITDUMP("  maxR11PositiveEncodingOffset     = %6d\n", maxR11PositiveEncodingOffset);
 
     // Floating point load/store instructions (VLDR/VSTR) can address up to -0x3FC from R11, but we
@@ -3938,6 +3942,9 @@ bool Compiler::compRsvdRegCheck(FrameLayoutState curState)
     // frames in the non-funclet main code area.
 
     unsigned maxSPPositiveEncodingOffset = compFloatingPointUsed ? 0x03FC : 0x0FFF;
+#ifdef TARGET_ARMV6
+    maxSPPositiveEncodingOffset = 0x00FF;
+#endif
     JITDUMP("  maxSPPositiveEncodingOffset      = %6d\n", maxSPPositiveEncodingOffset);
 
     // -1 because otherwise we are computing the address just beyond the last argument, which we don't need to do.

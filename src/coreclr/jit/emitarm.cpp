@@ -1257,6 +1257,9 @@ bool emitter::IsMovInstruction(instruction ins)
     }
 }
 
+#ifndef TARGET_ARMV6
+// The ARMv6 versions of the immediate predicates are in emitarma32.cpp.
+
 /*****************************************************************************
  *
  *  isModImmConst() returns true when immediate 'val32' can be encoded
@@ -1484,6 +1487,8 @@ DONE:
         return true;
     return false;
 }
+
+#endif // !TARGET_ARMV6
 
 /*****************************************************************************
  *
@@ -1833,11 +1838,16 @@ void emitter::emitIns_R_I(instruction                                ins,
             }
             else
             {
+#ifdef TARGET_ARMV6
+                // A32 STM can store a single register.
+                fmt = IF_T2_I0;
+#else
                 assert(!"Instruction cannot be encoded");
                 // We have to use the Thumb-2 str single register encoding
                 // reg = genRegNumFromMask(imm);
                 // emitIns_R(ins, attr, reg);
                 return;
+#endif
             }
 
             //
@@ -1892,6 +1902,7 @@ void emitter::emitIns_R_I(instruction                                ins,
                 fmt = IF_T2_L1;
                 sf  = insMustSetFlags(flags);
             }
+#ifndef TARGET_ARMV6
             else if (insDoesNotSetFlags(flags) && ((imm & 0x0000ffff) == imm))
             {
                 // mov => movw instruction
@@ -1899,6 +1910,7 @@ void emitter::emitIns_R_I(instruction                                ins,
                 fmt = IF_T2_N;
                 sf  = INS_FLAGS_NOT_SET;
             }
+#endif // !TARGET_ARMV6
             else
             {
                 assert(!"Instruction cannot be encoded");
@@ -2646,6 +2658,29 @@ void emitter::emitIns_R_R_I(instruction ins,
                 fmt = IF_T2_L0;
                 sf  = insMustSetFlags(flags);
             }
+#ifdef TARGET_ARMV6
+            else if (insDoesNotSetFlags(flags) && (reg1 != REG_SP) && (reg1 != REG_PC))
+            {
+                // Add or subtract the immediate one rotated 8-bit chunk at a time. Unlike loading the
+                // immediate into reg1 first, this is also correct when reg1 and reg2 are the same.
+                if (imm < 0)
+                {
+                    ins = (ins == INS_add) ? INS_sub : INS_add;
+                    imm = -imm;
+                }
+
+                unsigned chunks[4];
+                unsigned count = emitA32SplitImm((unsigned)imm, chunks);
+                assert(count > 1);
+
+                emitIns_R_R_I(ins, attr, reg1, reg2, (int)chunks[0], INS_FLAGS_NOT_SET);
+                for (unsigned i = 1; i < count; i++)
+                {
+                    emitIns_R_R_I(ins, attr, reg1, reg1, (int)chunks[i], INS_FLAGS_NOT_SET);
+                }
+                return;
+            }
+#else  // !TARGET_ARMV6
             else if (insDoesNotSetFlags(flags) && (unsigned_abs(imm) <= 0x0fff))
             {
                 if (imm < 0)
@@ -2670,6 +2705,7 @@ void emitter::emitIns_R_R_I(instruction ins,
 
                 return;
             }
+#endif // !TARGET_ARMV6
             else
             {
                 assert(!"Instruction cannot be encoded");
@@ -2688,7 +2724,12 @@ void emitter::emitIns_R_R_I(instruction ins,
                 fmt = IF_T2_L0;
                 sf  = insMustSetFlags(flags);
             }
+#ifdef TARGET_ARMV6
+            // A32 has no ORN, so only AND and BIC can use the inverted immediate.
+            else if (((ins == INS_and) || (ins == INS_bic)) && isModImmConst(~imm))
+#else
             else if (isModImmConst(~imm))
+#endif
             {
                 fmt = IF_T2_L0;
                 sf  = insMustSetFlags(flags);
@@ -3013,6 +3054,25 @@ void emitter::emitIns_R_R_I(instruction ins,
                     assert(!"Instruction cannot be encoded");
                 }
             }
+#ifdef TARGET_ARMV6
+            else if (reg2 == REG_PC)
+            {
+                NYI_ARMV6("PC-relative load");
+            }
+            else if (isValidA32LdStOffset(ins, imm))
+            {
+                // A32 encodes the offset as a magnitude and a sign, whatever its size.
+                fmt = IF_T2_K1;
+            }
+            else
+            {
+                // Load imm into a register
+                regNumber rsvdReg = codeGen->rsGetRsvdReg();
+                codeGen->instGen_Set_Reg_To_Imm(EA_4BYTE, rsvdReg, (ssize_t)imm);
+                emitIns_R_R_R(ins, attr, reg1, reg2, rsvdReg);
+                return;
+            }
+#else  // !TARGET_ARMV6
             else
             {
                 assert(insOptsNone(opt));
@@ -3037,6 +3097,7 @@ void emitter::emitIns_R_R_I(instruction ins,
                     return;
                 }
             }
+#endif // !TARGET_ARMV6
             break;
 
         case INS_ldrex:
@@ -3045,7 +3106,16 @@ void emitter::emitIns_R_R_I(instruction ins,
             assert(insDoesNotSetFlags(flags));
             sf = INS_FLAGS_NOT_SET;
 
+#ifdef TARGET_ARMV6
+            if (ins == INS_strex)
+            {
+                NYI_ARMV6("strex");
+            }
+            // A32 LDREX has no offset.
+            if (imm == 0)
+#else
             if ((imm & 0x03fc) == imm)
+#endif
             {
                 fmt = IF_T2_H0;
             }
@@ -3189,6 +3259,7 @@ void emitter::emitIns_R_R_R(instruction ins,
             break;
 
         case INS_mul:
+#ifndef TARGET_ARMV6
             if (insMustSetFlags(flags))
             {
                 assert(reg1 != REG_PC); // VM debugging single stepper doesn't support PC register with this
@@ -3213,6 +3284,7 @@ void emitter::emitIns_R_R_R(instruction ins,
                     assert(!"Instruction cannot be encoded");
                 }
             }
+#endif // !TARGET_ARMV6
 
 #if !USE_HELPERS_FOR_INT_DIV
             FALLTHROUGH;
@@ -3223,9 +3295,14 @@ void emitter::emitIns_R_R_R(instruction ins,
             assert(reg1 != REG_PC); // VM debugging single stepper doesn't support PC register with this instruction.
             assert(reg2 != REG_PC);
             assert(reg3 != REG_PC);
+#ifdef TARGET_ARMV6
+            // A32 MULS can set the flags whatever the registers are.
+            sf = insMustSetFlags(flags);
+#else
             assert(insDoesNotSetFlags(flags));
+            sf = INS_FLAGS_NOT_SET;
+#endif
             fmt = IF_T2_C5;
-            sf  = INS_FLAGS_NOT_SET;
             break;
 
         case INS_ldrb:
@@ -3545,6 +3622,12 @@ void emitter::emitIns_R_R_R_I(instruction ins,
         COMMON_THUMB2_LDST:
             assert(insDoesNotSetFlags(flags));
             assert((imm & 0x0003) == imm); // required for encoding
+#ifdef TARGET_ARMV6
+            if ((imm != 0) && emitInsIsA32ExtraLoadStore(ins))
+            {
+                NYI_ARMV6("Scaled index register in a halfword or signed byte access");
+            }
+#endif
 
             if ((imm == 0) && insOptsNone(opt) && isLowRegister(reg1) && isLowRegister(reg2) && isLowRegister(reg3))
             {
@@ -3559,6 +3642,8 @@ void emitter::emitIns_R_R_R_I(instruction ins,
 
         case INS_ldrd:
         case INS_strd:
+            // A32 LDRD/STRD need an even/odd register pair, which the register allocator does not provide.
+            NYI_ARMV6("ldrd/strd");
             assert(insDoesNotSetFlags(flags));
             assert((imm & 0x03) == 0);
             sf = INS_FLAGS_NOT_SET;
@@ -3772,6 +3857,12 @@ void emitter::emitIns_R_S(instruction ins, emitAttr attr, regNumber reg1, int va
     }
     else if (emitInsIsLoadOrStore(ins))
     {
+#ifdef TARGET_ARMV6
+        if (isValidA32LdStOffset(ins, disp))
+        {
+            fmt = IF_T2_K1;
+        }
+#else  // !TARGET_ARMV6
         if (isLowRegister(reg1) && (reg2 == REG_SP) && (ins == INS_ldr) && ((disp & 0x03fc) == disp))
         {
             fmt = IF_T1_J2;
@@ -3784,6 +3875,7 @@ void emitter::emitIns_R_S(instruction ins, emitAttr attr, regNumber reg1, int va
         {
             fmt = IF_T2_H0;
         }
+#endif // !TARGET_ARMV6
         else
         {
             // Load disp into a register
@@ -3797,6 +3889,18 @@ void emitter::emitIns_R_S(instruction ins, emitAttr attr, regNumber reg1, int va
     }
     else if (ins == INS_add)
     {
+#ifdef TARGET_ARMV6
+        if (isModImmConst(disp))
+        {
+            fmt = IF_T2_L0;
+        }
+        else if (isModImmConst(-disp))
+        {
+            ins  = INS_sub;
+            disp = -disp;
+            fmt  = IF_T2_L0;
+        }
+#else  // !TARGET_ARMV6
         if (isLowRegister(reg1) && (reg2 == REG_SP) && ((disp & 0x03fc) == disp))
         {
             fmt = IF_T1_J2;
@@ -3813,6 +3917,7 @@ void emitter::emitIns_R_S(instruction ins, emitAttr attr, regNumber reg1, int va
             ins = (ins == INS_add) ? INS_addw : INS_subw;
             fmt = IF_T2_M0;
         }
+#endif // !TARGET_ARMV6
         else
         {
             // Load disp into a register
@@ -3884,6 +3989,11 @@ void emitter::emitIns_genStackOffset(regNumber r, int varx, int offs, bool isFlo
                                        isFloatUsage);
     disp = base + offs;
 
+#ifdef TARGET_ARMV6
+    // The frame layout is final during code generation, so the offset is a plain constant.
+    codeGen->instGen_Set_Reg_To_Imm(EA_4BYTE, r, disp);
+    *pBaseReg = regBase;
+#else  // !TARGET_ARMV6
     emitIns_R_S(INS_movw, EA_4BYTE, r, varx, offs, pBaseReg);
 
     if ((disp & 0xffff) != disp)
@@ -3892,6 +4002,7 @@ void emitter::emitIns_genStackOffset(regNumber r, int varx, int offs, bool isFlo
         emitIns_R_S(INS_movt, EA_4BYTE, r, varx, offs, &regBaseUsedInMovT);
         assert(*pBaseReg == regBaseUsedInMovT);
     }
+#endif // !TARGET_ARMV6
 }
 
 /*****************************************************************************
@@ -3956,6 +4067,12 @@ void emitter::emitIns_S_R(instruction ins, emitAttr attr, regNumber reg1, int va
             return;
         }
     }
+#ifdef TARGET_ARMV6
+    else if (isValidA32LdStOffset(ins, disp))
+    {
+        fmt = IF_T2_K1;
+    }
+#else  // !TARGET_ARMV6
     else if (isLowRegister(reg1) && (reg2 == REG_SP) && (ins == INS_str) && ((disp & 0x03fc) == disp))
     {
         fmt = IF_T1_J2;
@@ -3968,6 +4085,7 @@ void emitter::emitIns_S_R(instruction ins, emitAttr attr, regNumber reg1, int va
     {
         fmt = IF_T2_H0;
     }
+#endif // !TARGET_ARMV6
     else
     {
         // Load disp into a register
@@ -8006,7 +8124,11 @@ void emitter::emitInsLoadStoreOp(instruction ins, emitAttr attr, regNumber dataR
                 emitAttr         leaAttr                = emitTypeSize(lea);
                 emitAttr         leaBasePartialAddrAttr = EA_IS_GCREF_OR_BYREF(leaAttr) ? EA_BYREF : EA_PTRSIZE;
 
+#ifdef TARGET_ARMV6
+                if (isValidA32LdStOffset(ins, offset))
+#else
                 if (emitIns_valid_imm_for_add(offset, INS_FLAGS_DONT_CARE))
+#endif
                 {
                     if (lsl > 0)
                     {
@@ -8073,7 +8195,11 @@ void emitter::emitInsLoadStoreOp(instruction ins, emitAttr attr, regNumber dataR
                     emitIns_R_S(ins, attr, dataReg, lclNum, offset);
                 }
             }
+#ifdef TARGET_ARMV6
+            else if (isValidA32LdStOffset(ins, offset))
+#else
             else if (emitIns_valid_imm_for_ldst_offset(offset, attr))
+#endif
             {
                 // Then load/store dataReg from/to [memBase + offset]
                 emitIns_R_R_I(ins, attr, dataReg, memBase->GetRegNum(), offset);
@@ -8107,7 +8233,11 @@ void emitter::emitInsLoadStoreOp(instruction ins, emitAttr attr, regNumber dataR
 
         if (offset != 0)
         {
+#ifdef TARGET_ARMV6
+            assert(isValidA32LdStOffset(ins, offset));
+#else
             assert(emitIns_valid_imm_for_add(offset, INS_FLAGS_DONT_CARE));
+#endif
             emitIns_R_R_I(ins, attr, dataReg, addr->GetRegNum(), offset);
         }
         else

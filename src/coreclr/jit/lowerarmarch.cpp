@@ -3099,6 +3099,15 @@ void Lowering::ContainCheckIndir(GenTreeIndir* indirNode)
                 }
             }
         }
+
+#ifdef TARGET_ARMV6
+        // A32 halfword and signed byte loads and stores cannot scale an index register.
+        if (lea->HasIndex() && (lea->gtScale > 1) &&
+            ((genTypeSize(indirNode) == 2) || ((genTypeSize(indirNode) == 1) && !varTypeIsUnsigned(indirNode))))
+        {
+            makeContained = false;
+        }
+#endif // TARGET_ARMV6
 #endif // TARGET_ARM
 
         if (makeContained)

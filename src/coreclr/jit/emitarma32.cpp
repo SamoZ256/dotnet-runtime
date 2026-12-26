@@ -224,6 +224,20 @@ static bool encodeA32ModImm(unsigned value, unsigned* pEncoding)
     return false;
 }
 
+/*static*/ bool emitter::isModImmConst(int val32)
+{
+    unsigned encoding;
+    return encodeA32ModImm((unsigned)val32, &encoding);
+}
+
+/*static*/ int emitter::encodeModImmConst(int val32)
+{
+    unsigned encoding;
+    bool     encoded = encodeA32ModImm((unsigned)val32, &encoding);
+    assert(encoded);
+    return encoded ? (int)encoding : BAD_CODE;
+}
+
 //------------------------------------------------------------------------
 // emitA32SplitImm: Split a value into modified immediate constants that add up to it.
 //
@@ -274,6 +288,63 @@ static bool encodeA32ModImm(unsigned value, unsigned* pEncoding)
     }
 
     return bestCount;
+}
+
+/*static*/ bool emitter::emitIns_valid_imm_for_alu(int imm)
+{
+    return isModImmConst(imm);
+}
+
+/*static*/ bool emitter::emitIns_valid_imm_for_mov(int imm)
+{
+    return isModImmConst(imm) || isModImmConst(~imm);
+}
+
+/*static*/ bool emitter::emitIns_valid_imm_for_small_mov(regNumber reg, int imm, insFlags flags)
+{
+    return isLowRegister(reg) && insSetsFlags(flags) && ((imm & 0x00ff) == imm);
+}
+
+/*static*/ bool emitter::emitIns_valid_imm_for_add(int imm, insFlags flags)
+{
+    return isModImmConst(imm) || isModImmConst((int)(0 - (unsigned)imm));
+}
+
+/*static*/ bool emitter::emitIns_valid_imm_for_cmp(int imm, insFlags flags)
+{
+    return isModImmConst(imm) || isModImmConst((int)(0 - (unsigned)imm));
+}
+
+/*static*/ bool emitter::emitIns_valid_imm_for_add_sp(int imm)
+{
+    return isModImmConst(imm);
+}
+
+//------------------------------------------------------------------------
+// emitIns_valid_imm_for_ldst_offset: Check a load/store offset for an access of the given size.
+//
+// Notes:
+//    Word and unsigned byte accesses take offsets of up to +-4095, but halfword and signed byte ones
+//    only up to +-255. The size alone does not tell a signed byte load from an unsigned one, so all
+//    byte accesses get the smaller range. The ARMv6 JIT never uses LDRD/STRD, so an 8-byte access is
+//    a VLDR/VSTR, which takes multiples of 4 up to +-1020.
+//
+/*static*/ bool emitter::emitIns_valid_imm_for_ldst_offset(int imm, emitAttr size)
+{
+    switch (EA_SIZE(size))
+    {
+        case EA_4BYTE:
+            return unsigned_abs(imm) <= 0x0fffu;
+        case EA_8BYTE:
+            return (unsigned_abs(imm) & 0x03fcu) == unsigned_abs(imm);
+        default:
+            return unsigned_abs(imm) <= 0x00ffu;
+    }
+}
+
+/*static*/ bool emitter::emitIns_valid_imm_for_vldst_offset(int imm)
+{
+    return (imm & 0x3fc) == imm;
 }
 
 //------------------------------------------------------------------------

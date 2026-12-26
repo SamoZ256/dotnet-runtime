@@ -2866,6 +2866,13 @@ inline
             int actualFPOffset     = varOffset + addrModeOffset;
             int encodingLimitUpper = isFloatUsage ? 0x3FC : 0xFFF;
             int encodingLimitLower = isFloatUsage ? -0x3FC : -0xFF;
+#ifdef TARGET_ARMV6
+            // A32 halfword and signed byte accesses only reach +-255.
+            if (!isFloatUsage)
+            {
+                encodingLimitUpper = 0xFF;
+            }
+#endif
 
             // Use SP-based encoding. During encoding, we'll pick the best encoding for the actual offset we have.
             if (opts.MinOpts() || (actualSPOffset <= encodingLimitUpper))
