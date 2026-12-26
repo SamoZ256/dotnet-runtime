@@ -131,6 +131,24 @@ armv6_attribute_violations() {
 
 dpkg_version() { dpkg-query --admindir="$1/var/lib/dpkg" --show --showformat='${Version}' "$2" 2>/dev/null; }
 
+# The linux-arm build (build-runtime.sh armv7) whose ILC, NativeAOT SDK and framework
+# compile managed code with the ARM cross JITs. LINUX_ARM_BIN names another artifacts/bin.
+linux_arm_bin() { echo "${LINUX_ARM_BIN:-$REPO/artifacts/bin}"; }
+linux_arm_ilc() { echo "$(linux_arm_bin)/coreclr/linux.arm.Release/$(host_arch)/ilc/ilc"; }
+linux_arm_aotsdk() { echo "$(linux_arm_bin)/coreclr/linux.arm.Release/aotsdk"; }
+linux_arm_framework() {
+  local dirs=("$(linux_arm_bin)"/microsoft.netcore.app.runtime.linux-arm/Release/runtimes/linux-arm/lib/net*)
+  [[ -d "${dirs[0]}" ]] || die "No linux-arm framework under $(linux_arm_bin)"
+  echo "${dirs[0]}"
+}
+
+# Runs the C# compiler of the repository's SDK without NuGet or the SDK's default references.
+csc() {
+  local compilers=("$REPO"/.dotnet/sdk/*/Roslyn/bincore/csc.dll)
+  [[ -f "${compilers[0]}" ]] || die "No C# compiler under $REPO/.dotnet; a build.sh run installs the SDK"
+  "$REPO/.dotnet/dotnet" exec "${compilers[0]}" -nologo -noconfig -deterministic "$@"
+}
+
 # True if PATH exists and resolves to a location inside ROOT.
 resolves_inside() {
   local real
