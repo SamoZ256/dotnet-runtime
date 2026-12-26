@@ -9,7 +9,7 @@
 set -uo pipefail
 source "$(dirname "$0")/../scripts/common.sh"
 source "$KIT/scripts/steps.sh"
-M2="$WORK/m2"
+source "$KIT/m2/paths.sh"
 M2_LOGS="$LOGS/m2"
 mkdir -p "$M2" "$M2_LOGS"
 BIN="$REPO/artifacts/bin"
@@ -22,6 +22,8 @@ arm_jit() { echo "$(jit_dir "$1")/libclrjit_universal_arm_$(host_arch).so"; }
 
 step_build_armv6_jit_release() { CONFIG=Release "$KIT/scripts/build-runtime.sh" armv6-jit; }
 step_build_armv6_jit_checked() { CONFIG=Checked "$KIT/scripts/build-runtime.sh" armv6-jit; }
+step_sysroot_armv6() { "$KIT/scripts/fetch-sysroot.sh" armv6; }
+step_sysroot_armv7() { "$KIT/scripts/fetch-sysroot.sh" armv7; }
 
 # In every configuration that was built.
 step_jit_defines() {
@@ -37,7 +39,25 @@ step_jit_defines() {
   return "$failed"
 }
 
-step_jit_zero_diff() { "$KIT/scripts/jit-zero-diff.sh" "$(cat "$KIT/upstream-base")" HEAD; }
+step_corpus() { "$KIT/m2/corpus/build.sh"; }
+
+# Also compiles the corpus libraries.
+step_jit_zero_diff() {
+  local libraries=("$M2_CORPUS"/*.dll)
+  [[ -f "${libraries[0]}" ]] || die "No corpus in $M2_CORPUS; run the corpus step first"
+  "$KIT/scripts/jit-zero-diff.sh" "$(cat "$KIT/upstream-base")" HEAD "${libraries[@]}"
+}
+
+# The corpus compiled and run with the ARMv6 JIT, and with the ARMv7 JIT of the same build
+# as the control of the checks and of the harness.
+step_methods_armv6() {
+  "$KIT/m2/methods.sh" --no-build --mode armv6 --jit "$(armv6_jit Checked)" --release-jit "$(armv6_jit Release)"
+}
+step_exec_armv6() { "$KIT/m2/exec/run.sh" --mode armv6; }
+step_methods_armv7() {
+  "$KIT/m2/methods.sh" --no-build --mode armv7 --jit "$(arm_jit Checked)" --release-jit "$(arm_jit Release)"
+}
+step_exec_armv7() { "$KIT/m2/exec/run.sh" --mode armv7; }
 
 step_manifest() {
   local config lib
@@ -54,6 +74,8 @@ step_manifest() {
     for lib in "$WORK"/jit-zero-diff/jits/*/*.so; do
       [[ ! -f "$lib" ]] || echo "jit-zero-diff jit: $(sha256sum "$lib")"
     done
+    [[ ! -f "$M2_CORPUS/manifest.tsv" ]] ||
+      echo "corpus: seed ${M2_SEED:-1}, manifest $(sha256sum < "$M2_CORPUS/manifest.tsv" | cut -d' ' -f1)"
   } | tee "$M2_LOGS/manifest-$(host_rid).txt"
 }
 
