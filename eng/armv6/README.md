@@ -458,7 +458,8 @@ repository's.
   ILC writes malformed for linux-arm, so a copy without it shows the Thumb code and relocations),
   lld does not link the object against the armv6 runtime pack (R_ARM_THM_JUMP24 to A32 code), ILC
   writes no object when the ARMv6 JIT is used without `CORJIT_FLAG_A32` or the ARMv7 JIT with it,
-  and `elfcheck.py` rejects a thunk to `RhpInterfaceDispatch` and accepts one to another function.
+  `elfcheck.py` rejects a thunk to `RhpInterfaceDispatch` and accepts one to another function, and
+  it rejects a thunk of ILC for data (`m3/negatives/data-thunk.S`) and accepts one for a function.
 - `census-armv7` and `census-armv6` (`m3/census.sh`) list the methods of the closures of the apps
   that the Checked JIT fails to compile, by reason. The linux-arm census must find none.
 - `corpus-runner-armv7` and `corpus-runner-armv6` (`m3/corpus-runner/run.sh`) run the M2 corpus as
@@ -489,7 +490,9 @@ builds an app with NativeAOT without the SDK and runs it. `APP` is a directory w
   kinds R_ARM_RELATIVE, GLOB_DAT, JUMP_SLOT, ABS32 and TLS only and none in an executable segment.
   It prints every linker thunk with its target and fails on a thunk to a function that reads r12 on
   entry (the interface dispatch stubs), since thunks overwrite r12, and on armv6 on any thunk but
-  lld's A32 ones. On armv6 the ISA gate then checks `gate/APP` with `isa-allowlist.json`.
+  lld's A32 ones. On armv6 each thunk that ILC writes for an undefined symbol (`X$thunk`) must be a
+  `b` to `X`, and `X` a function: code that loaded the address of a thunk for data would read an
+  instruction. On armv6 the ISA gate then checks `gate/APP` with `isa-allowlist.json`.
 - `run` runs `APP` under `arm1176` or `cortex-a7` and compares its exit status and output.
 
 `--object OBJECT` takes the object instead of compiling the app, and `--no-object-gate` skips the

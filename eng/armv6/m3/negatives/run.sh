@@ -16,6 +16,8 @@
 #                    IL1005 and writes no object
 #   r12-thunk        elfcheck.py rejects a linker thunk, which overwrites r12, on the way to
 #                    RhpInterfaceDispatch, which reads r12; the same call to another name passes
+#   data-thunk       elfcheck.py rejects a thunk of ILC for an undefined symbol that is data, whose
+#                    address code would load as that of the thunk; the thunk of a function passes
 #
 # Output goes to $WORK/m3/negatives.
 set -euo pipefail
@@ -136,6 +138,24 @@ for callee in RhpInterfaceDispatch far_callee; do
     pass r12-thunk "the control passes: $thunk"
   else
     fail r12-thunk "elfcheck.py rejects the control; see $log"
+  fi
+done
+
+for target in m3_data m3_function; do
+  "$KIT/scripts/armv6-cc" -DTARGET="$target" -pie -o "$out/data-thunk-$target" "$KIT/m3/negatives/data-thunk.S"
+  rc=0
+  log="$out/data-thunk-$target.log"
+  python3 -I "$KIT/m3/elfcheck.py" check --target armv6 "$out/data-thunk-$target" > "$log" 2>&1 || rc=$?
+  if [[ "$target" == m3_data ]]; then
+    if [[ "$rc" -ne 0 ]] && grep -q "ERROR: m3_data\$thunk is a thunk of ILC for m3_data, which is not a function" "$log"; then
+      pass data-thunk "$(grep -m1 '^ERROR' "$log")"
+    else
+      fail data-thunk "elfcheck.py accepts the thunk of ILC for m3_data; see $log"
+    fi
+  elif [[ "$rc" -eq 0 ]]; then
+    pass data-thunk "the control passes: $(grep -m1 'thunks of ILC' "$log")"
+  else
+    fail data-thunk "elfcheck.py rejects the control; see $log"
   fi
 done
 

@@ -11,7 +11,9 @@
       relocations must be R_ARM_RELATIVE, R_ARM_GLOB_DAT, R_ARM_JUMP_SLOT, R_ARM_ABS32 or TLS ones,
       none of them in an executable segment. Every branch thunk the linker added is printed with
       its target. A thunk overwrites r12, so none may lead to a function that reads r12 on entry;
-      on armv6 every thunk must be one of lld's A32 thunks.
+      on armv6 every thunk must be one of lld's A32 thunks. On armv6 every thunk that ILC writes for
+      an undefined symbol (X$thunk) must branch to X, and X must be a function: code that loads the
+      address of a thunk in place of that of data reads an instruction.
 
 The exit status is 1 if a check fails.
 """
@@ -54,6 +56,7 @@ A32_THUNK = re.compile(r"__ARMv[45]\w*Thunk_.+")
 # dispatch cell there (src/coreclr/nativeaot/Runtime/arm/DispatchResolve.S). No other entry point in
 # src/coreclr/nativeaot/Runtime/arm or src/coreclr/runtime/arm reads r12 before writing it.
 R12_READERS = re.compile(r"RhpInterfaceDispatch\w*")
+ILC_THUNK = re.compile(r"(.+)\$thunk")
 
 
 class Image:
@@ -167,6 +170,35 @@ def thunks(image, target):
     return problems, found
 
 
+def ilc_thunks(image):
+    """(problems, number) for the A32 thunks that ILC writes for the undefined symbols of its object."""
+    problems, number = [], 0
+    symbols = [s for s in image.elf.symbols() or [] if s.name]
+    by_name = {}
+    for s in symbols:
+        by_name.setdefault(s.name, []).append(s)
+    for s in symbols:
+        m = ILC_THUNK.fullmatch(s.name)
+        if not m or s.shndx == 0:
+            continue
+        number += 1
+        targets = by_name.get(m.group(1), [])
+        if not any(t.type in (gate.STT_FUNC, gate.STT_GNU_IFUNC) for t in targets):
+            kinds = ", ".join(sorted({f"type {t.type}" for t in targets})) or "no symbol"
+            problems.append(f"{s.name} is a thunk of ILC for {m.group(1)}, which is not a function ({kinds})")
+            continue
+        section = image.elf.sections[s.shndx]
+        (word,) = struct.unpack_from("<I", image.elf.contents(section), s.value - section.addr)
+        defined = [t for t in targets if t.shndx != 0 and t.type in (gate.STT_FUNC, gate.STT_GNU_IFUNC)]
+        if word >> 24 != 0xEA:
+            problems.append(f"{s.name} at {s.value:#x} is {word:#010x}, not an A32 b")
+        elif defined:
+            destination = (s.value + 8 + (((word & 0xFFFFFF) ^ 0x800000) - 0x800000) * 4) & 0xFFFFFFFF
+            if all(destination != t.value & ~1 for t in defined):
+                problems.append(f"{s.name} at {s.value:#x} branches to {destination:#x}, not to {m.group(1)}")
+    return problems, number
+
+
 def check(args):
     image = Image(args.exe)
     problems = []
@@ -188,10 +220,15 @@ def check(args):
     problems += relocation_problems
     thunk_problems, found = thunks(image, args.target)
     problems += thunk_problems
+    if args.target == "armv6":
+        ilc_problems, ilc_thunk_number = ilc_thunks(image)
+        problems += ilc_problems
     print(f"{args.exe}: e_type {image.type}, DT_FLAGS_1 {tags.get(DT_FLAGS_1, 0):#x}, e_flags {image.flags:#010x}, "
           f"entry {image.entry:#x}, text relocations: {'yes' if textrel else 'none'}")
     print("dynamic relocations: " + (", ".join(f"{n} {k}" for k, n in sorted(counts.items())) or "none"))
     print(f"{len(found)} linker thunks")
+    if args.target == "armv6":
+        print(f"{ilc_thunk_number} thunks of ILC for undefined symbols")
     for t in found:
         decoded = (f"{t['decoded']:#x} {','.join(t['symbols']) or t['place']}" if t["decoded"] is not None
                    else "not decoded")
