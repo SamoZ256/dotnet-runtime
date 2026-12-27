@@ -42,7 +42,7 @@ import tempfile
 sys.dont_write_bytecode = True
 
 POSITIVE = ["dp-imm", "dp-reg-shift", "dp-reg-shiftreg", "mul", "ext", "mem-am2", "mem-am3", "ldm", "branch",
-            "address", "label", "call", "excl", "vfp", "fuzz"]
+            "address", "label", "call", "excl", "barrier", "funclet", "localloc", "vfp", "fuzz"]
 
 # The failure each negative section must end in: 'nyi' for NYI_ARMV6, 'noway' for a NO_WAY, unreached or
 # noway_assert, which also stop a Release JIT; and text the message must contain.
@@ -58,8 +58,9 @@ NEGATIVE = {
     "neg-bfi": ("nyi", "Thumb-only instruction"),
     "neg-bfc": ("nyi", "Thumb-only instruction"),
     "neg-mls": ("nyi", "Thumb-only instruction"),
-    "neg-dmb": ("nyi", "Thumb-only instruction"),
-    "neg-memory-barrier": ("nyi", "Memory barrier"),
+    # The A32 barrier is a CP15 operation on a register that holds zero, which methods with barriers reserve.
+    "neg-dmb": ("nyi", "dmb with a barrier option"),
+    "neg-barrier-unreserved": ("noway", "(regSet.rsMaskResvd & RBM_OPT_RSVD) != 0"),
     "neg-cbz": ("nyi", "cbz/cbnz"),
     "neg-cbnz": ("nyi", "cbz/cbnz"),
     "neg-tbb": ("nyi", "Thumb-only instruction"),

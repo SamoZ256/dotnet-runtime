@@ -322,6 +322,8 @@ CONDITIONS = {"cs": "hs", "cc": "lo"}
 # or 'udf'.
 JIT_ALIASES = {"vcmp.0": "vcmp", "nop.w": "nop", "neg": "rsb", "ldmia": "ldm", "stmia": "stm", "ldmfd": "ldm",
                "stmfd": "stmdb", "bkpt": "udf"}
+# The ARMv6 JIT's 'dmb' is the CP15 barrier operation.
+ARMV6_JIT_ALIASES = {**JIT_ALIASES, "dmb": "mcr"}
 LLVM_ALIASES = {"ldmia": "ldm", "stmia": "stm", "ldmfd": "ldm", "stmfd": "stmdb", "negs": "rsbs", "neg": "rsb",
                 "cpy": "mov", "trap": "udf"}
 # Data-processing mnemonics whose 16-bit Thumb forms set the flags outside an IT block
@@ -351,7 +353,7 @@ def same_mnemonic(jit, llvm, mode):
     # A single-register push or pop is a pre-indexed store or post-indexed load.
     llvm = re.sub(r"^ldr(?:\.w)? (\w+), \[sp\], #4$", r"pop {\1}", llvm)
     llvm = re.sub(r"^str(?:\.w)? (\w+), \[sp, #-4\]!$", r"push {\1}", llvm)
-    a = base_mnemonic(jit, JIT_ALIASES)
+    a = base_mnemonic(jit, ARMV6_JIT_ALIASES if mode == "armv6" else JIT_ALIASES)
     b = base_mnemonic(llvm.split(" ", 1)[0], LLVM_ALIASES)
     if a == b or {a, b} in EQUIVALENT:
         return True
