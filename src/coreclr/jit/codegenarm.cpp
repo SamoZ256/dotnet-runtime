@@ -125,7 +125,6 @@ bool CodeGen::genStackPointerAdjustment(ssize_t spDelta, regNumber tmpReg)
 //
 void CodeGen::genCallFinally(BasicBlock* block)
 {
-    NYI_ARMV6("Call to a finally");
     assert(block->KindIs(BBJ_CALLFINALLY));
 
     BasicBlock* const nextBlock = block->Next();
@@ -2371,8 +2370,6 @@ void CodeGen::genPopCalleeSavedRegisters(bool jmpEpilog)
 
 void CodeGen::genFuncletProlog(BasicBlock* block)
 {
-    NYI_ARMV6("Funclets");
-
 #ifdef DEBUG
     if (verbose)
         printf("*************** In genFuncletProlog()\n");
@@ -2413,8 +2410,6 @@ void CodeGen::genFuncletProlog(BasicBlock* block)
 
 void CodeGen::genFuncletEpilog(BasicBlock* /* block */)
 {
-    NYI_ARMV6("Funclets");
-
 #ifdef DEBUG
     if (verbose)
         printf("*************** In genFuncletEpilog()\n");
@@ -2468,8 +2463,6 @@ void CodeGen::genCaptureFuncletPrologEpilogInfo()
 {
     if (!m_compiler->ehAnyFunclets())
         return;
-
-    NYI_ARMV6("Funclets");
 
     assert(isFramePointerUsed());
 

@@ -865,6 +865,40 @@ static void a32Vmrs(emitter* emit, A32TestLog& log, regNumber rt)
     log.Expect("vmrs %s, fpscr", (rt == REG_PC) ? "APSR_nzcv" : a32RegName(rt));
 }
 
+// "sub sp, sp, #imm" or "add sp, sp, #imm" for a few frame sizes, one modified immediate constant at a time, as
+// genAllocLclFrame, genFreeLclFrame and genLclHeap adjust SP
+static void a32StackAdjustments(emitter* emit, A32TestLog& log, instruction ins)
+{
+    struct Adjustment
+    {
+        unsigned size;
+        unsigned count;
+        unsigned parts[4];
+    };
+    static const Adjustment adjustments[] = {
+        {12, 1, {12}},
+        {0x3FC, 1, {0x3FC}},
+        {0x404, 2, {0x4, 0x400}},
+        {0x7F8, 2, {0x3F8, 0x400}},
+        {0xFFC, 2, {0x3FC, 0xC00}},
+    };
+    for (const Adjustment& adjustment : adjustments)
+    {
+        unsigned chunks[4];
+        unsigned count = emitter::emitA32SplitImm(adjustment.size, chunks);
+        for (unsigned i = 0; i < count; i++)
+        {
+            emit->emitIns_R_I(ins, EA_PTRSIZE, REG_SPBASE, (int)chunks[i], INS_FLAGS_DONT_CARE);
+        }
+
+        unsigned first = log.Emitted(adjustment.count);
+        for (unsigned i = 0; i < adjustment.count; i++)
+        {
+            log.Record(first + i, "%s sp, sp, #%u", a32Mnemonic(ins), adjustment.parts[i]);
+        }
+    }
+}
+
 //------------------------------------------------------------------------
 // a32SectionSelected: Return true if 'sections' names the section 'name'. Names are matched whole, since some
 // are prefixes of others.
@@ -923,6 +957,7 @@ void CodeGen::genArmV6EmitterUnitTests(const char* sections)
         {"call", &CodeGen::genArmV6EmitterUnitTestsCall},
         {"excl", &CodeGen::genArmV6EmitterUnitTestsExcl},
         {"barrier", &CodeGen::genArmV6EmitterUnitTestsBarrier},
+        {"funclet", &CodeGen::genArmV6EmitterUnitTestsFunclet},
         {"vfp", &CodeGen::genArmV6EmitterUnitTestsVfp},
         {"fuzz", &CodeGen::genArmV6EmitterUnitTestsFuzz},
     };
@@ -1815,6 +1850,48 @@ void CodeGen::genArmV6EmitterUnitTestsBarrier(unsigned start)
         theEmitter->emitIns_R(INS_dmb, EA_4BYTE, reg);
         log.Expect("mcr p15, 0, %s, c7, c10, 5", a32RegName(reg));
     }
+}
+
+//------------------------------------------------------------------------
+// genArmV6EmitterUnitTestsFunclet: Calls to finally funclets (genCallFinally) and the funclet prologs and
+// epilogs (genFuncletProlog, genFuncletEpilog), through the emitter calls that they make.
+//
+void CodeGen::genArmV6EmitterUnitTestsFunclet(unsigned start)
+{
+    emitter*   theEmitter = GetEmitter();
+    A32TestLog log(theEmitter, start);
+
+    // A call that returns to a branch to the continuation, and one that returns to a nop before it.
+    BasicBlock* finallyLabel      = genCreateTempLabel();
+    BasicBlock* continuationLabel = genCreateTempLabel();
+    theEmitter->emitIns_J(INS_bl, finallyLabel);
+    unsigned firstCall = log.Emitted();
+    theEmitter->emitIns_J(INS_b, continuationLabel);
+    unsigned branch = log.Emitted();
+    theEmitter->emitIns_J(INS_bl, finallyLabel);
+    unsigned secondCall = log.Emitted();
+    instGen(INS_nop);
+    log.Expect("nop");
+    genDefineTempLabel(continuationLabel);
+    log.RecordBranch(branch, INS_b, log.Next());
+
+    genDefineTempLabel(finallyLabel);
+    log.RecordBranch(firstCall, INS_bl, log.Next());
+    log.RecordBranch(secondCall, INS_bl, log.Next());
+
+    // The frame holds LR and the outgoing argument space, padded to 8 bytes. The prolog allocates one or two
+    // words by pushing r3, or r2 and r3, with LR, and more by subtracting from SP one modified immediate at a time.
+    for (unsigned mask : {0x4000u, 0x4008u, 0x400Cu})
+    {
+        a32PushPop(theEmitter, log, INS_push, mask);
+    }
+    for (unsigned mask : {0x8000u, 0x8008u, 0x800Cu})
+    {
+        a32PushPop(theEmitter, log, INS_pop, mask);
+    }
+
+    a32StackAdjustments(theEmitter, log, INS_sub);
+    a32StackAdjustments(theEmitter, log, INS_add);
 }
 
 //------------------------------------------------------------------------
