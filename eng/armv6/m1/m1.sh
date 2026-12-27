@@ -9,6 +9,7 @@
 set -uo pipefail
 source "$(dirname "$0")/../scripts/common.sh"
 source "$KIT/scripts/steps.sh"
+source "$KIT/scripts/sysroot-steps.sh"
 M1="$WORK/m1"
 M1_LOGS="$LOGS/m1"
 mkdir -p "$M1" "$M1_LOGS"
@@ -31,8 +32,6 @@ step_doctor() { "$KIT/scripts/doctor.sh"; }
 step_mock_check() { "$KIT/validation/mock-check.sh"; }
 step_qemu_smoke() { "$KIT/scripts/qemu-smoke.sh"; }
 step_isa_selftest() { "$KIT/scripts/isa-selftest.sh"; }
-step_sysroot_armv6() { "$KIT/scripts/fetch-sysroot.sh" armv6; }
-step_sysroot_armv7() { "$KIT/scripts/fetch-sysroot.sh" armv7; }
 
 step_toolchain_link() { "$KIT/scripts/toolchain-check.sh" link; }
 step_toolchain_tls() { "$KIT/scripts/toolchain-check.sh" tls; }

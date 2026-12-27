@@ -9,6 +9,7 @@
 set -uo pipefail
 source "$(dirname "$0")/../scripts/common.sh"
 source "$KIT/scripts/steps.sh"
+source "$KIT/scripts/sysroot-steps.sh"
 source "$KIT/m2/paths.sh"
 M2_LOGS="$LOGS/m2"
 mkdir -p "$M2" "$M2_LOGS"
@@ -22,8 +23,6 @@ arm_jit() { echo "$(jit_dir "$1")/libclrjit_universal_arm_$(host_arch).so"; }
 
 step_build_armv6_jit_release() { CONFIG=Release "$KIT/scripts/build-runtime.sh" armv6-jit; }
 step_build_armv6_jit_checked() { CONFIG=Checked "$KIT/scripts/build-runtime.sh" armv6-jit; }
-step_sysroot_armv6() { "$KIT/scripts/fetch-sysroot.sh" armv6; }
-step_sysroot_armv7() { "$KIT/scripts/fetch-sysroot.sh" armv7; }
 
 # Copies the linux-arm ILC, NativeAOT SDK and framework from the artifacts/bin SOURCE to DEST,
 # in the same layout, so that DEST can serve as LINUX_ARM_BIN.

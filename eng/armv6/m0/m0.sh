@@ -8,6 +8,7 @@
 # $WORK/logs/m0/results.jsonl. The exit status is non-zero if any step failed.
 set -uo pipefail
 source "$(dirname "$0")/../scripts/common.sh"
+source "$KIT/scripts/sysroot-steps.sh"
 M0="$WORK/m0"
 M0_LOGS="$LOGS/m0"
 mkdir -p "$M0" "$M0_LOGS"
@@ -87,8 +88,6 @@ max_glibc() {
 step_mock_check() { "$KIT/validation/mock-check.sh"; }
 step_doctor() { "$KIT/scripts/doctor.sh"; }
 step_qemu_smoke() { "$KIT/scripts/qemu-smoke.sh"; }
-step_sysroot_armv7() { "$KIT/scripts/fetch-sysroot.sh" armv7; }
-step_sysroot_armv6() { "$KIT/scripts/fetch-sysroot.sh" armv6; }
 step_sysroot_armv6_trixie() { "$KIT/scripts/fetch-sysroot.sh" armv6-trixie; }
 step_build_host_checked() { CONFIG=Checked "$KIT/scripts/build-runtime.sh" host; }
 step_build_host_release() { CONFIG=Release "$KIT/scripts/build-runtime.sh" host; }
