@@ -360,11 +360,22 @@ although its row says `nyi`, or fails with a message its reason does not list, f
 
 ## ELF, relocations and calls (M3)
 
+For `--targetarch:armv6`, ILC writes A32 objects: code symbols without the Thumb bit, code
+aligned to 4, `$a` at the start of each code section and `$d` on each literal word that a REL32
+or RELPTR32 relocation patches in code, ARM1176 build attributes (arm1176jzf-s, ARMv6KZ, Thumb-1
+at most, VFPv2, VFP arguments) and `EF_ARM_ABI_FLOAT_HARD`, and an A32 `b` with R_ARM_JUMP24 as the
+thunk of each undefined symbol. It refuses absolute and Thumb relocations in code. Its stubs are
+A32 (`ARMEmitter`'s A32 mode): addresses load from a literal word the code branches over (`ldr rX,
+[pc, #4]; add rX, pc, rX; b .+8; .word S - .`), a jump through an indirection cell is `ldr r12,
+[pc, #4]; add r12, pc, r12; ldr pc, [r12]; .word cell - .`, unboxing stubs are `add r0, r0, #4;
+b target`, and the barrier is the CP15 operation with r12, as `RhGetCodeTarget` and the linker
+conformance rows expect.
+
 `m3/m3.sh STEP...` runs the M3 steps (`m3/m3.sh --list`) like `m2.sh` and records them in
 `/work/logs/m3/results.jsonl`. So far:
 
 ```bash
-/kit/m3/m3.sh sysroot-armv6 sysroot-armv7 toolchain-versions linker-conformance manifest
+/kit/m3/m3.sh sysroot-armv6 sysroot-armv7 toolchain-versions linker-conformance stub-encodings manifest
 ```
 
 - `sysroot-armv6` and `sysroot-armv7` are the sysroot steps of the other runners
@@ -380,6 +391,20 @@ although its row says `nyi`, or fails with a message its reason does not list, f
   case, and each loaded address against the one that `dlsym` computes from the symbol table.
   Each row prints the linker behaviour it proves as `fact` lines, collected in
   `/work/m3/linker/facts.txt`; the outputs of a row are in `/work/m3/linker/ROW/`.
+- `stub-encodings` (`m3/stubs/run.sh`) needs the ILCompiler assemblies of the linux-arm build
+  (`coreclr/linux.arm.Release/ilc` under `LINUX_ARM_BIN`, which `m2.sh linux-arm` stages). Its C#
+  host (`m3/stubs/StubHost.cs`) scans `m3/stubs/StubCases.cs` for ARMv6 as ILC scans a library, in
+  process, and writes the code of every ARM stub of the scan, of a helper of each kind, of a
+  tentative method and of a jump stub to a method and to an indirection cell, and of calls of each
+  emitter operation over all registers and a range of immediates and offsets. `m3/stubs/check.py`
+  requires each emitter word to equal what LLVM MC assembles from the case's instructions, every
+  stub word to decode for ARM1176 and reassemble to itself, the stub shapes and relocations above,
+  and a stub of each kind; the object that ILC's object writer makes of the stubs must pass the gate
+  with `--relocations armv6 --require-vfp-args`, have a `$d` per literal word and link into a shared
+  object with `-z text` by lld and GNU ld, together with hidden definitions of the data it refers to
+  but does not define, as an app's object defines them (its undefined functions go through ILC's
+  thunks, its undefined data does not); and the object writer must refuse an absolute and a Thumb
+  relocation in code, naming the node. Results go to `/work/m3/stubs`.
 - `manifest` adds the linkers and the SHA-256 of the facts to the manifest of the run.
 
 | Row | Kind | Checks |

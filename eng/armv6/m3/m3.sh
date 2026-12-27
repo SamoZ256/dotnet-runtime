@@ -36,6 +36,8 @@ step_toolchain_versions() {
 
 step_linker_conformance() { "$KIT/m3/linker/run.sh"; }
 
+step_stub_encodings() { "$KIT/m3/stubs/run.sh"; }
+
 step_manifest() {
   local linker
   {
