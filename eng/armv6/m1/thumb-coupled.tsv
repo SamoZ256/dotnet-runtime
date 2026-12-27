@@ -40,7 +40,7 @@ src/coreclr/tools/Common/Compiler/ObjectWriter/ElfObjectWriter.cs	11	IMAGE_REL_B
 src/coreclr/tools/Common/Compiler/ObjectWriter/ElfObjectWriter.cs	1	Tag_THUMB_ISA_use, 3	the build attributes allow Thumb code
 src/coreclr/tools/Common/Compiler/DependencyAnalysis/Relocation.cs	13	IMAGE_REL_BASED_THUMB_	the Thumb-2 relocation kinds and their MOVW/MOVT and BL encoders
 src/coreclr/tools/Common/TypeSystem/Common/TargetDetails.cs	1	return 2;	MinimumCodeAlignment is 2 on ARM; A32 code needs 4
-src/coreclr/tools/Common/JitInterface/CorInfoImpl.cs	4	ARM32_THUMB_	the JIT's ARM relocation kinds are the Thumb-2 ones; ReadyToRun hints BRANCH24 for calls
+src/coreclr/tools/Common/JitInterface/CorInfoImpl.cs	5	ARM32_THUMB_	the JIT's ARM relocation kinds are the Thumb-2 ones, which ARMv6 rejects; ReadyToRun hints BRANCH24 for calls
 src/coreclr/tools/Common/JitInterface/CorInfoImpl.cs	1	CORJIT_FLAG_RELATIVE_CODE_RELOCS	ARM outside Windows asks the JIT for PC-relative MOVW/MOVT addresses
 src/coreclr/tools/Common/Compiler/DependencyAnalysis/Target_ARM/ARMEmitter.cs	42	Builder\.Emit	ILC's ARM stubs are encoded as Thumb-2 with Thumb relocations
 src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/Target_ARM/ARMJumpStubNode.cs	3	encoder\.Emit[A-Z]+\(	jump stubs use the Thumb-2 ARMEmitter
@@ -49,6 +49,17 @@ src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/Target_ARM
 src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/Target_ARM/ARMTentativeMethodNode.cs	1	encoder\.Emit[A-Z]+\(	tentative method stubs use the Thumb-2 ARMEmitter
 src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/Target_ARM/ARMUnboxingStubNode.cs	2	encoder\.Emit[A-Z]+\(	unboxing stubs use the Thumb-2 ARMEmitter
 src/coreclr/jit/emit.cpp	3	JIT_FLAG_RELATIVE_CODE_RELOCS|ARM32_THUMB_	relocatable MOVW/MOVT addresses are recorded with Thumb relocation kinds
-src/coreclr/jit/codegenarm.cpp	3	JIT_FLAG_RELATIVE_CODE_RELOCS	PC-relative MOVW/MOVT address sequences (NYI_ARMV6)
-src/coreclr/jit/emitarm.cpp	2	ARM32_THUMB_BRANCH24	direct BL and hot/cold B.W record Thumb BRANCH24 relocations (NYI_ARMV6)
+src/coreclr/jit/codegenarm.cpp	3	JIT_FLAG_RELATIVE_CODE_RELOCS	PC-relative MOVW/MOVT address sequences
+src/coreclr/jit/emitarm.cpp	2	ARM32_THUMB_BRANCH24	direct BL and hot/cold B.W record Thumb BRANCH24 relocations
 src/coreclr/jit/instr.cpp	1	ARM32_THUMB_BRANCH24	a direct BL is used only when ILC hints Thumb BRANCH24
+#
+# The ARMv6 compiler code that replaces it (M3): A32 branch relocations, addresses from inline
+# literals (R_ARM_REL32) and label addresses from the PC.
+src/coreclr/tools/Common/Compiler/DependencyAnalysis/Relocation.cs	5	IMAGE_REL_BASED_ARM_BRANCH24	the A32 B/BL/BLX relocation and its imm24 encoder
+src/coreclr/tools/Common/Compiler/ObjectWriter/ObjectWriter.cs	3	IMAGE_REL_BASED_ARM_BRANCH24	same-section A32 branches are resolved in place, with the PC+8 bias
+src/coreclr/tools/Common/Compiler/ObjectWriter/ElfObjectWriter.cs	5	IMAGE_REL_BASED_ARM_BRANCH24|IMAGE_REL_ARM_CALL	A32 branches become R_ARM_CALL (BL, BLX) or R_ARM_JUMP24 (B, B<cond>, BL<cond>)
+src/coreclr/tools/Common/JitInterface/CorInfoImpl.cs	1	ARM32_A32_BRANCH24	the JIT's A32 branch relocation is mapped for ARMv6 only
+src/coreclr/jit/emitarma32.cpp	4	ARM32_A32_BRANCH24|RELATIVE32	A32 calls record the A32 branch relocation, inline literals RELATIVE32
+src/coreclr/jit/codegenarm.cpp	3	emitIns_MovRelocatableImmediate\(INS_ldr|emitIns_R_D\(INS_ldr|emitIns_R_L\(INS_adr	addresses come from inline literals, label addresses from the PC
+src/coreclr/jit/instr.cpp	1	return m_compiler->IsAot\(\);	AOT code calls every direct target with BL
+src/coreclr/jit/codegenarmarch.cpp	3	genCallPassesValueInR12	a call that passes a value in r12 does not use BL, which a linker veneer may turn into a clobber of r12
