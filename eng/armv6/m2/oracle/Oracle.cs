@@ -3,7 +3,8 @@
 // whether the ARMv6 JIT can compile them in M2.
 //
 //   Oracle list ASSEMBLY...
-//       One JSON object per line for each method declared in ASSEMBLY.
+//       One JSON object per line for each method declared in ASSEMBLY. 'visible' methods can be
+//       called from another assembly: they, their types and their parameter types are public.
 //   Oracle run MANIFEST CORPUS_DIR OUTPUT [SEED]
 //       Runs every row of MANIFEST that compiles at some optimization level ('ok',
 //       'ok:...' or 'nyi:.../ok') and whose vectors are not 'none:...' on its input
@@ -66,6 +67,8 @@ static class Oracle
                 json.Add("overload", overloads[method.Name]);
                 json.Add("signature", Signature(method));
                 json.Add("generic", method.ContainsGenericParameters);
+                json.Add("visible", method.IsPublic && type.IsVisible && method.GetParameters()
+                    .All(p => (p.ParameterType.IsByRef ? p.ParameterType.GetElementType()! : p.ParameterType).IsVisible));
                 json.Add("features", IlScanner.Scan(method));
                 Console.WriteLine(json);
             }
