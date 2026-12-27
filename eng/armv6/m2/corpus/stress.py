@@ -7,7 +7,8 @@ The methods target the A32 encodings the ARM JIT reaches from IL: constants that
 to four rotated 8-bit chunks, ALU and compare immediates around the rotated-imm8 limits,
 loads and stores at offsets beyond the halfword (255) and word (4095) immediate ranges,
 int64 carry chains, constant shifts, every compare condition, and VFPv2 arithmetic and
-conversions. The seed picks the random constants; the rest is fixed.
+conversions. The seed picks the random constants; the rest is fixed. The ARMv6 JIT compiles
+every method at both levels, so every row is 'ok'.
 """
 import argparse
 import os
@@ -44,13 +45,13 @@ class Corpus:
         self.classes = {}
         self.rows = []
 
-    def method(self, cls, name, ret, params, body, status="ok", vectors="auto"):
+    def method(self, cls, name, ret, params, body, vectors="auto"):
         signature = f"{token(ret)}({','.join(token(t) for t, _ in params)})"
         text = (f"    [MethodImpl(MethodImplOptions.NoInlining)]\n"
                 f"    public static {ret} {name}({', '.join(f'{t} {n}' for t, n in params)})")
         text += f"\n    {body}\n" if body.startswith("{") else f" => {body};\n"
         self.classes.setdefault(cls, []).append(text)
-        self.rows.append((f"st.{cls}.{name}", f"M2Stress.{cls}, Stress", name, signature, status, vectors))
+        self.rows.append((f"st.{cls}.{name}", f"M2Stress.{cls}, Stress", name, signature, "ok", vectors))
 
 
 def constants(c, rng):
@@ -135,9 +136,9 @@ BLOCK_FIELDS = [
 BLOCK_SIZE = 8192
 
 # Struct locals whose fields lie beyond 255 or 4095 bytes from the frame base in MinOpts code.
-# Frames of 4096 bytes or more need the stack probe helper; with -O the struct is promoted and
+# Frames of 4096 bytes or more call the stack probe helper; with -O the struct is promoted and
 # the frame is small.
-LOCALS = [(400, 300, "ok"), (3000, 2900, "ok"), (5000, 4100, "nyi:probe/ok"), (9000, 8800, "nyi:probe/ok")]
+LOCALS = [(400, 300), (3000, 2900), (5000, 4100), (9000, 8800)]
 
 
 def frames(c):
@@ -150,7 +151,7 @@ def frames(c):
             c.method("Frames", f"St{name}", "void", [("ref Block", "b"), (t, "v")], f"b.{name} = v")
     c.structs.append(f"[StructLayout(LayoutKind.Explicit, Size = {BLOCK_SIZE})]\npublic struct Block\n{{\n"
                      + "\n".join(fields) + "\n}\n")
-    for size, base, status in LOCALS:
+    for size, base in LOCALS:
         layout = [("short", base), ("ushort", base + 2), ("sbyte", base + 4), ("byte", base + 5), ("int", base + 8),
                   ("long", base + 16)]
         c.structs.append(f"[StructLayout(LayoutKind.Explicit, Size = {size})]\npublic struct Local{size}\n{{\n"
@@ -161,12 +162,12 @@ def frames(c):
                 f"        f.F{base + 8} = x ^ 0x5A5A5A5A;\n        f.F{base + 16} = (long)x << 20;\n"
                 f"        return f.F{base} + f.F{base + 2} + f.F{base + 4} + f.F{base + 5} + f.F{base + 8}"
                 f" + (int)(f.F{base + 16} >> 17);\n    }}")
-        c.method("Frames", f"Locals{size}", "int", [("int", "x")], body, status=status)
+        c.method("Frames", f"Locals{size}", "int", [("int", "x")], body)
     # A fixed buffer in a local makes the JIT protect the frame with a GS cookie.
     c.structs.append("public unsafe struct Buffer16\n{\n    public fixed byte B[16];\n}\n")
     c.method("Frames", "FixedBuffer", "int", [("int", "x")],
              "{\n        Buffer16 b = default;\n        unsafe\n        {\n            b.B[x & 15] = 1;\n"
-             "            return b.B[3];\n        }\n    }", status="nyi:gs")
+             "            return b.B[3];\n        }\n    }")
 
 
 def longs(c):
@@ -193,10 +194,10 @@ def longs(c):
     c.method("Long", "HighWord", "int", [("long", "a")], "(int)(a >> 32)")
     c.method("Long", "Args5", "long", [("int", "a"), ("long", "b"), ("int", "c"), ("long", "d"), ("long", "e")],
              "a + b - c + d - e")
-    c.method("Long", "Mul", "long", L, "a * b", status="nyi:lmul")
-    c.method("Long", "ShlVar", "long", [("long", "a"), ("int", "n")], "a << n", status="nyi:lshift")
-    c.method("Long", "ToDouble", "double", [("long", "a")], "a", status="nyi:lconv")
-    c.method("Long", "FromDouble", "long", [("double", "a")], "(long)a", status="nyi:lconv")
+    c.method("Long", "Mul", "long", L, "a * b")
+    c.method("Long", "ShlVar", "long", [("long", "a"), ("int", "n")], "a << n")
+    c.method("Long", "ToDouble", "double", [("long", "a")], "a")
+    c.method("Long", "FromDouble", "long", [("double", "a")], "(long)a")
     c.method("Long", "SumTo", "long", [("int", "n")],
              "{\n        long s = 0;\n        for (int i = 0; i < n; i++)\n        {\n"
              "            s += (long)i << 29;\n        }\n        return s;\n    }", vectors="range:-5..300")

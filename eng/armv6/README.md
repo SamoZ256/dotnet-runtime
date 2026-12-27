@@ -319,17 +319,22 @@ The corpus (`m2/corpus/build.sh`, in `/work/m2/corpus`) is:
   VFPv2 arithmetic and conversions;
 - `manifest.tsv`, `m2/corpus/bringup.tsv` followed by the generated rows: one row per method
   with its signature, its expected status and its input vectors (`m2/corpus/manifest.py`
-  describes the columns). `ok` methods must compile, with no relocations but those of ARMv6
-  code. `nyi:<reason>` ones must fail with one of the `NYI_ARMV6` messages that `manifest.py`
-  lists for the reason, and `nyi:<reason>/ok` ones only at MinOpts, because the optimizer
-  removes the feature.
-  `skip:<reason>` ones are not compiled: ILC's single-method mode cannot select them.
+  describes the columns). `ok` methods must compile at both levels, with no relocations but
+  those of ARMv6 code; since M3 every corpus method is `ok`. `nyi:<reason>` ones must fail with
+  one of the `NYI_ARMV6` messages that `manifest.py` lists for what the ARMv6 JIT still refuses,
+  and `nyi:<reason>/ok` ones only at MinOpts, because the optimizer removes the feature.
+  `skip:<reason>` ones are not compiled: ILC's single-method mode cannot select them. The
+  vectors are `auto`, `range:LO..HI` for every integer argument or `none:<reason>`, reviewed so
+  that the oracle, the execution harness and the M3 corpus runner can call every method that
+  compiles: divisors are not 0, indices stay in bounds, recursion and `stackalloc` stay small,
+  and a method that always throws, or that the oracle's runtime computes otherwise than
+  linux-arm NativeAOT, has none.
 
 The oracle, `m2/oracle/Oracle.cs`, runs on the runtime of the repository's SDK. It lists the
-corpus methods with the IL features that M2 leaves out (calls, statics, arrays, throws, EH,
-switch, checked arithmetic, integer division and remainder, long multiplication, variable
-long shifts, long/floating-point conversions, volatile accesses), which `manifest.py check`
-compares with the manifest on every corpus build, and it computes the expected results on
+corpus methods with the IL features that the ARMv6 JIT of M2 left out (calls, statics, arrays,
+throws, EH, switch, checked arithmetic, integer division and remainder, long multiplication,
+variable long shifts, long/floating-point conversions, volatile accesses), which `manifest.py
+check` compares with the manifest on every corpus build, and it computes the expected results on
 IL_Conformance-style boundary values and seeded random ones.
 
 A crash in ILC or the JIT ends one ILC process per method. On a host whose
@@ -512,11 +517,12 @@ Checked JIT's `NYI_ARMV6` message); `--expect-none` fails if a method fails. Res
 
 `m3/corpus-runner/run.sh [--target armv6|armv7] [--jit Release|Checked] [--rows manifest|all]` runs
 the M2 corpus as an app. `m3/corpus-runner/runner.py` takes the rows that the manifest says compile
-at a level, as `exec` does, so the set grows with the manifest. `--rows all` (the default for armv7)
-adds the `nyi` rows without parameters, such as the BringUp test entry points, unless their method
-throws; other `nyi` rows have no reviewed vectors. For each level it generates a driver that calls
-each row's method on the oracle's vectors and prints the results: through a function pointer, so
-that the method's own code runs, or through an UnsafeAccessor for a method that is not public or
-takes byrefs; the corpus assemblies get extern aliases, since BringUp files reuse type names. It
-builds the driver with `app.sh` (`-O` for the optimized level) and compares its output with the
-oracle's results as M2 does. Results are in `/work/m3/corpus-runner/TARGET-JIT-ROWS`.
+at a level and that have vectors, as `exec` does, which since M3 are all the rows the driver can
+call, those with calls, statics and relocations included. `--rows all` (the default for armv7)
+adds the `nyi` rows without parameters, unless their method throws; other `nyi` rows have no
+reviewed vectors. For each level it generates a driver that calls each row's method on the
+oracle's vectors and prints the results: through a function pointer, so that the method's own
+code runs, or through an UnsafeAccessor for a method that is not public or takes byrefs; the
+corpus assemblies get extern aliases, since BringUp files reuse type names. It builds the driver
+with `app.sh` (`-O` for the optimized level) and compares its output with the oracle's results
+as M2 does. Results are in `/work/m3/corpus-runner/TARGET-JIT-ROWS`.

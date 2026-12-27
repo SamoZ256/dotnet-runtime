@@ -1,421 +1,416 @@
-# M2 manifest rows for the CodeGenBringUpTests methods listed in bringup.txt; see manifest.py for
-# the columns. Drafted with 'manifest.py draft' and reviewed. 'nyi' marks what M2 leaves to later
-# milestones: calls and helpers, statics, arrays, throw blocks, EH, switch, checked arithmetic,
-# integer division and remainder, long multiply, variable long shifts and long/FP conversions,
-# volatile accesses, and helper calls the JIT adds itself (nyi:helper, such as struct copies at
-# MinOpts). 'skip:ilc' marks methods that ILC's single-method mode cannot compile with any JIT.
-#
-# Reviewed against the ARMv6 JIT: a method with several of these features names the one the JIT
-# stops at (localloc before the call in some Localloc tests, the array helper in Test_Rotate).
-# 'nyi:<reason>/ok' marks methods whose feature the optimizer removes: Math.Sqrt becomes an
-# intrinsic, calls are inlined, a tail-recursive call becomes a loop, constant divisors of 1 and
-# static readonly fields are folded, counted loops lose their bounds checks and struct copies are
-# unrolled. I4_Div_1 is 'ok:folded': the JIT folds its division by 1 even at MinOpts.
+# Manifest rows for the CodeGenBringUpTests methods listed in bringup.txt; see manifest.py for the
+# columns. Drafted with 'manifest.py draft' and reviewed. Every method compiles with the ARMv6 JIT at
+# both levels ('ok'), unless ILC's single-method mode cannot select or compile it ('skip').
+# The vectors keep divisors from 0 (and MinValue from -1), indices in bounds, checked casts and
+# shifts from overflowing, and recursion (FactorialRec, FiboRec, Gcd) and stackalloc sizes small;
+# methods that always throw are 'none:throws'. bu.Test_Rotate.TestEntryPoint is 'none:oracle': the
+# oracle's runtime returns -1 for it, even alone in a process and at MinOpts, and linux-arm NativeAOT
+# returns 100.
 id	type	method	signature	status	vectors
-bu.addref.child.TestEntryPoint	child, BringUp.addref	TestEntryPoint	int32()	nyi:call	none:nyi
+bu.addref.child.TestEntryPoint	child, BringUp.addref	TestEntryPoint	int32()	ok	auto
 bu.addref.child.addref	child, BringUp.addref	addref	int32(int32,ref int32)	ok	auto
-bu.addref.child.ctor	child, BringUp.addref	.ctor	instance void()	nyi:call	none:nyi
-bu.AndRef.child.TestEntryPoint	child, BringUp.AndRef	TestEntryPoint	int32()	nyi:call	none:nyi
+bu.addref.child.ctor	child, BringUp.addref	.ctor	instance void()	ok	none:instance
+bu.AndRef.child.TestEntryPoint	child, BringUp.AndRef	TestEntryPoint	int32()	ok	auto
 bu.AndRef.child.AndRef	child, BringUp.AndRef	AndRef	int32(int32,ref int32)	ok	auto
-bu.AndRef.child.ctor	child, BringUp.AndRef	.ctor	instance void()	nyi:call	none:nyi
-bu.div1.child.TestEntryPoint	child, BringUp.div1	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.div1.child.div1	child, BringUp.div1	div1	int32(int32,int32)	nyi:div	none:nyi
-bu.div1.child.ctor	child, BringUp.div1	.ctor	instance void()	nyi:call	none:nyi
-bu.div2.child.TestEntryPoint	child, BringUp.div2	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.div2.child.div2	child, BringUp.div2	div2	int32(int32,int32)	nyi:div	none:nyi
-bu.div2.child.ctor	child, BringUp.div2	.ctor	instance void()	nyi:call	none:nyi
-bu.DivConst.DivConst.I4_Div_0	DivConst, BringUp.DivConst	I4_Div_0	int32(int32)	nyi:div	none:nyi
-bu.DivConst.DivConst.I4_Div_1	DivConst, BringUp.DivConst	I4_Div_1	int32(int32)	ok:folded	auto
-bu.DivConst.DivConst.I4_Div_Minus1	DivConst, BringUp.DivConst	I4_Div_Minus1	int32(int32)	nyi:div	none:nyi
-bu.DivConst.DivConst.I4_Div_3	DivConst, BringUp.DivConst	I4_Div_3	int32(int32)	nyi:div	none:nyi
-bu.DivConst.DivConst.I4_DivRef_5	DivConst, BringUp.DivConst	I4_DivRef_5	int32(ref int32)	nyi:div	none:nyi
-bu.DivConst.DivConst.I4_Div_7	DivConst, BringUp.DivConst	I4_Div_7	int32(int32)	nyi:div	none:nyi
-bu.DivConst.DivConst.I4_Div_Minus3	DivConst, BringUp.DivConst	I4_Div_Minus3	int32(int32)	nyi:div	none:nyi
-bu.DivConst.DivConst.I4_DivPow2_2	DivConst, BringUp.DivConst	I4_DivPow2_2	int32(int32)	nyi:div	none:nyi
-bu.DivConst.DivConst.I4_DivPow2_Minus2	DivConst, BringUp.DivConst	I4_DivPow2_Minus2	int32(int32)	nyi:div	none:nyi
-bu.DivConst.DivConst.I4_DivPow2_8	DivConst, BringUp.DivConst	I4_DivPow2_8	int32(ref int32)	nyi:div	none:nyi
-bu.DivConst.DivConst.I4_DivPow2_Minus4	DivConst, BringUp.DivConst	I4_DivPow2_Minus4	int32(int32)	nyi:div	none:nyi
-bu.DivConst.DivConst.I4_DivPow2_I4Min	DivConst, BringUp.DivConst	I4_DivPow2_I4Min	int32(int32)	nyi:div	none:nyi
-bu.DivConst.DivConst.I4_DivPow2Embedded_4	DivConst, BringUp.DivConst	I4_DivPow2Embedded_4	int32(int32,int32)	nyi:div	none:nyi
-bu.DivConst.DivConst.I4_DivPow2Embdedded_Point	DivConst, BringUp.DivConst	I4_DivPow2Embdedded_Point	int32(class Point)	nyi:div	none:nyi
-bu.DivConst.DivConst.I4_DivPow2Call_8	DivConst, BringUp.DivConst	I4_DivPow2Call_8	int32(int32)	nyi:call	none:nyi
-bu.DivConst.DivConst.I8_Div_0	DivConst, BringUp.DivConst	I8_Div_0	int64(int64)	nyi:div	none:nyi
-bu.DivConst.DivConst.I8_Div_1	DivConst, BringUp.DivConst	I8_Div_1	int64(int64)	nyi:div	none:nyi
-bu.DivConst.DivConst.I8_Div_Minus1	DivConst, BringUp.DivConst	I8_Div_Minus1	int64(int64)	nyi:div	none:nyi
-bu.DivConst.DivConst.I8_Div_3	DivConst, BringUp.DivConst	I8_Div_3	int64(int64)	nyi:div	none:nyi
-bu.DivConst.DivConst.I8_Div_5	DivConst, BringUp.DivConst	I8_Div_5	int64(int64)	nyi:div	none:nyi
-bu.DivConst.DivConst.I8_Div_7	DivConst, BringUp.DivConst	I8_Div_7	int64(ref int64)	nyi:div	none:nyi
-bu.DivConst.DivConst.I8_Div_Minus3	DivConst, BringUp.DivConst	I8_Div_Minus3	int64(int64)	nyi:div	none:nyi
-bu.DivConst.DivConst.I8_DivPow2_4	DivConst, BringUp.DivConst	I8_DivPow2_4	int64(int64)	nyi:div	none:nyi
-bu.DivConst.DivConst.I8_DivPow2_Minus8	DivConst, BringUp.DivConst	I8_DivPow2_Minus8	int64(int64)	nyi:div	none:nyi
-bu.DivConst.DivConst.I8_DivUncontainedPow2_1Shl32	DivConst, BringUp.DivConst	I8_DivUncontainedPow2_1Shl32	int64(int64)	nyi:div	none:nyi
-bu.DivConst.DivConst.I8_DivUncontainedPow2_I8Min	DivConst, BringUp.DivConst	I8_DivUncontainedPow2_I8Min	int64(int64)	nyi:div	none:nyi
-bu.DivConst.DivConst.I8_DivPow2Embedded_4	DivConst, BringUp.DivConst	I8_DivPow2Embedded_4	int64(int64,int64)	nyi:div	none:nyi
-bu.DivConst.DivConst.I8_DivPow2Call_8	DivConst, BringUp.DivConst	I8_DivPow2Call_8	int64(int64)	nyi:call	none:nyi
-bu.DivConst.Point.ctor	Point, BringUp.DivConst	.ctor	instance void()	nyi:call	none:nyi
-bu.DivConst.DivProgram.TestEntryPoint	DivProgram, BringUp.DivConst	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.divref.child.TestEntryPoint	child, BringUp.divref	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.divref.child.divref	child, BringUp.divref	divref	int32(int32,ref int32)	nyi:div	none:nyi
-bu.divref.child.ctor	child, BringUp.divref	.ctor	instance void()	nyi:call	none:nyi
+bu.AndRef.child.ctor	child, BringUp.AndRef	.ctor	instance void()	ok	none:instance
+bu.div1.child.TestEntryPoint	child, BringUp.div1	TestEntryPoint	int32()	ok	auto
+bu.div1.child.div1	child, BringUp.div1	div1	int32(int32,int32)	ok	range:1..2147483647
+bu.div1.child.ctor	child, BringUp.div1	.ctor	instance void()	ok	none:instance
+bu.div2.child.TestEntryPoint	child, BringUp.div2	TestEntryPoint	int32()	ok	auto
+bu.div2.child.div2	child, BringUp.div2	div2	int32(int32,int32)	ok	range:1..2147483647
+bu.div2.child.ctor	child, BringUp.div2	.ctor	instance void()	ok	none:instance
+bu.DivConst.DivConst.I4_Div_0	DivConst, BringUp.DivConst	I4_Div_0	int32(int32)	ok	none:throws
+bu.DivConst.DivConst.I4_Div_1	DivConst, BringUp.DivConst	I4_Div_1	int32(int32)	ok	auto
+bu.DivConst.DivConst.I4_Div_Minus1	DivConst, BringUp.DivConst	I4_Div_Minus1	int32(int32)	ok	range:-2147483647..2147483647
+bu.DivConst.DivConst.I4_Div_3	DivConst, BringUp.DivConst	I4_Div_3	int32(int32)	ok	auto
+bu.DivConst.DivConst.I4_DivRef_5	DivConst, BringUp.DivConst	I4_DivRef_5	int32(ref int32)	ok	auto
+bu.DivConst.DivConst.I4_Div_7	DivConst, BringUp.DivConst	I4_Div_7	int32(int32)	ok	auto
+bu.DivConst.DivConst.I4_Div_Minus3	DivConst, BringUp.DivConst	I4_Div_Minus3	int32(int32)	ok	auto
+bu.DivConst.DivConst.I4_DivPow2_2	DivConst, BringUp.DivConst	I4_DivPow2_2	int32(int32)	ok	auto
+bu.DivConst.DivConst.I4_DivPow2_Minus2	DivConst, BringUp.DivConst	I4_DivPow2_Minus2	int32(int32)	ok	auto
+bu.DivConst.DivConst.I4_DivPow2_8	DivConst, BringUp.DivConst	I4_DivPow2_8	int32(ref int32)	ok	auto
+bu.DivConst.DivConst.I4_DivPow2_Minus4	DivConst, BringUp.DivConst	I4_DivPow2_Minus4	int32(int32)	ok	auto
+bu.DivConst.DivConst.I4_DivPow2_I4Min	DivConst, BringUp.DivConst	I4_DivPow2_I4Min	int32(int32)	ok	auto
+bu.DivConst.DivConst.I4_DivPow2Embedded_4	DivConst, BringUp.DivConst	I4_DivPow2Embedded_4	int32(int32,int32)	ok	auto
+bu.DivConst.DivConst.I4_DivPow2Embdedded_Point	DivConst, BringUp.DivConst	I4_DivPow2Embdedded_Point	int32(class Point)	ok	none:class
+bu.DivConst.DivConst.I4_DivPow2Call_8	DivConst, BringUp.DivConst	I4_DivPow2Call_8	int32(int32)	ok	auto
+bu.DivConst.DivConst.I8_Div_0	DivConst, BringUp.DivConst	I8_Div_0	int64(int64)	ok	none:throws
+bu.DivConst.DivConst.I8_Div_1	DivConst, BringUp.DivConst	I8_Div_1	int64(int64)	ok	auto
+bu.DivConst.DivConst.I8_Div_Minus1	DivConst, BringUp.DivConst	I8_Div_Minus1	int64(int64)	ok	range:-9223372036854775807..9223372036854775807
+bu.DivConst.DivConst.I8_Div_3	DivConst, BringUp.DivConst	I8_Div_3	int64(int64)	ok	auto
+bu.DivConst.DivConst.I8_Div_5	DivConst, BringUp.DivConst	I8_Div_5	int64(int64)	ok	auto
+bu.DivConst.DivConst.I8_Div_7	DivConst, BringUp.DivConst	I8_Div_7	int64(ref int64)	ok	auto
+bu.DivConst.DivConst.I8_Div_Minus3	DivConst, BringUp.DivConst	I8_Div_Minus3	int64(int64)	ok	auto
+bu.DivConst.DivConst.I8_DivPow2_4	DivConst, BringUp.DivConst	I8_DivPow2_4	int64(int64)	ok	auto
+bu.DivConst.DivConst.I8_DivPow2_Minus8	DivConst, BringUp.DivConst	I8_DivPow2_Minus8	int64(int64)	ok	auto
+bu.DivConst.DivConst.I8_DivUncontainedPow2_1Shl32	DivConst, BringUp.DivConst	I8_DivUncontainedPow2_1Shl32	int64(int64)	ok	auto
+bu.DivConst.DivConst.I8_DivUncontainedPow2_I8Min	DivConst, BringUp.DivConst	I8_DivUncontainedPow2_I8Min	int64(int64)	ok	auto
+bu.DivConst.DivConst.I8_DivPow2Embedded_4	DivConst, BringUp.DivConst	I8_DivPow2Embedded_4	int64(int64,int64)	ok	auto
+bu.DivConst.DivConst.I8_DivPow2Call_8	DivConst, BringUp.DivConst	I8_DivPow2Call_8	int64(int64)	ok	auto
+bu.DivConst.Point.ctor	Point, BringUp.DivConst	.ctor	instance void()	ok	none:instance
+bu.DivConst.DivProgram.TestEntryPoint	DivProgram, BringUp.DivConst	TestEntryPoint	int32()	ok	auto
+bu.divref.child.TestEntryPoint	child, BringUp.divref	TestEntryPoint	int32()	ok	auto
+bu.divref.child.divref	child, BringUp.divref	divref	int32(int32,ref int32)	ok	range:1..2147483647
+bu.divref.child.ctor	child, BringUp.divref	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_Add1.Add1	BringUpTest_Add1, BringUp	Add1	int32(int32)	ok	auto
-bu.BringUpTest_Add1.TestEntryPoint	BringUpTest_Add1, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_Add1.ctor	BringUpTest_Add1, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_Add1.TestEntryPoint	BringUpTest_Add1, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_Add1.ctor	BringUpTest_Add1, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_And1.And1	BringUpTest_And1, BringUp	And1	int32(int32)	ok	auto
-bu.BringUpTest_And1.TestEntryPoint	BringUpTest_And1, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_And1.ctor	BringUpTest_And1, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_And1.TestEntryPoint	BringUpTest_And1, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_And1.ctor	BringUpTest_And1, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_Args4.Args4	BringUpTest_Args4, BringUp	Args4	int32(int32,int32,int32,int32)	ok	auto
-bu.BringUpTest_Args4.TestEntryPoint	BringUpTest_Args4, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_Args4.ctor	BringUpTest_Args4, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_Args4.TestEntryPoint	BringUpTest_Args4, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_Args4.ctor	BringUpTest_Args4, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_Args5.Args5	BringUpTest_Args5, BringUp	Args5	int32(int32,int32,int32,int32,int32)	ok	auto
-bu.BringUpTest_Args5.TestEntryPoint	BringUpTest_Args5, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_Args5.ctor	BringUpTest_Args5, BringUp	.ctor	instance void()	nyi:call	none:nyi
-bu.BringUpTest_Array1.Array1	BringUpTest_Array1, BringUp	Array1	void(class System.Int32[])	nyi:array	none:nyi
-bu.BringUpTest_Array1.TestEntryPoint	BringUpTest_Array1, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_Array1.ctor	BringUpTest_Array1, BringUp	.ctor	instance void()	nyi:call	none:nyi
-bu.BringUpTest_Array2.Array2	BringUpTest_Array2, BringUp	Array2	int32(class System.Int32[])	nyi:array	none:nyi
-bu.BringUpTest_Array2.TestEntryPoint	BringUpTest_Array2, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_Array2.ctor	BringUpTest_Array2, BringUp	.ctor	instance void()	nyi:call	none:nyi
-bu.BringUpTest_Array3.Array3	BringUpTest_Array3, BringUp	Array3	int32()	nyi:call	none:nyi
-bu.BringUpTest_Array3.TestEntryPoint	BringUpTest_Array3, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_Array3.ctor	BringUpTest_Array3, BringUp	.ctor	instance void()	nyi:call	none:nyi
-bu.BringUpTest_Array4.Array4	BringUpTest_Array4, BringUp	Array4	int32(int32)	nyi:call	none:nyi
-bu.BringUpTest_Array4.TestEntryPoint	BringUpTest_Array4, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_Array4.ctor	BringUpTest_Array4, BringUp	.ctor	instance void()	nyi:call	none:nyi
-bu.BringUpTest_ArrayExc.ArrayExc	BringUpTest_ArrayExc, BringUp	ArrayExc	int32()	nyi:call	none:nyi
-bu.BringUpTest_ArrayExc.TestEntryPoint	BringUpTest_ArrayExc, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_ArrayExc.ctor	BringUpTest_ArrayExc, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_Args5.TestEntryPoint	BringUpTest_Args5, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_Args5.ctor	BringUpTest_Args5, BringUp	.ctor	instance void()	ok	none:instance
+bu.BringUpTest_Array1.Array1	BringUpTest_Array1, BringUp	Array1	void(class System.Int32[])	ok	none:class
+bu.BringUpTest_Array1.TestEntryPoint	BringUpTest_Array1, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_Array1.ctor	BringUpTest_Array1, BringUp	.ctor	instance void()	ok	none:instance
+bu.BringUpTest_Array2.Array2	BringUpTest_Array2, BringUp	Array2	int32(class System.Int32[])	ok	none:class
+bu.BringUpTest_Array2.TestEntryPoint	BringUpTest_Array2, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_Array2.ctor	BringUpTest_Array2, BringUp	.ctor	instance void()	ok	none:instance
+bu.BringUpTest_Array3.Array3	BringUpTest_Array3, BringUp	Array3	int32()	ok	auto
+bu.BringUpTest_Array3.TestEntryPoint	BringUpTest_Array3, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_Array3.ctor	BringUpTest_Array3, BringUp	.ctor	instance void()	ok	none:instance
+bu.BringUpTest_Array4.Array4	BringUpTest_Array4, BringUp	Array4	int32(int32)	ok	range:0..3
+bu.BringUpTest_Array4.TestEntryPoint	BringUpTest_Array4, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_Array4.ctor	BringUpTest_Array4, BringUp	.ctor	instance void()	ok	none:instance
+bu.BringUpTest_ArrayExc.ArrayExc	BringUpTest_ArrayExc, BringUp	ArrayExc	int32()	ok	none:throws
+bu.BringUpTest_ArrayExc.TestEntryPoint	BringUpTest_ArrayExc, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_ArrayExc.ctor	BringUpTest_ArrayExc, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_ArrayJagged.ArrayJagged	BringUpTest_ArrayJagged, BringUp	ArrayJagged	int32(int32)	skip:ilc	none:skip
-bu.BringUpTest_ArrayJagged.TestEntryPoint	BringUpTest_ArrayJagged, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_ArrayJagged.ctor	BringUpTest_ArrayJagged, BringUp	.ctor	instance void()	nyi:call	none:nyi
-bu.BringUpTest_ArrayMD1.ArrayMD1	BringUpTest_ArrayMD1, BringUp	ArrayMD1	int32()	nyi:call	none:nyi
-bu.BringUpTest_ArrayMD1.TestEntryPoint	BringUpTest_ArrayMD1, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_ArrayMD1.ctor	BringUpTest_ArrayMD1, BringUp	.ctor	instance void()	nyi:call	none:nyi
-bu.BringUpTest_ArrayMD2.ArrayMD2	BringUpTest_ArrayMD2, BringUp	ArrayMD2	int32(int32,int32)	nyi:call	none:nyi
-bu.BringUpTest_ArrayMD2.TestEntryPoint	BringUpTest_ArrayMD2, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_ArrayMD2.ctor	BringUpTest_ArrayMD2, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_ArrayJagged.TestEntryPoint	BringUpTest_ArrayJagged, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_ArrayJagged.ctor	BringUpTest_ArrayJagged, BringUp	.ctor	instance void()	ok	none:instance
+bu.BringUpTest_ArrayMD1.ArrayMD1	BringUpTest_ArrayMD1, BringUp	ArrayMD1	int32()	ok	auto
+bu.BringUpTest_ArrayMD1.TestEntryPoint	BringUpTest_ArrayMD1, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_ArrayMD1.ctor	BringUpTest_ArrayMD1, BringUp	.ctor	instance void()	ok	none:instance
+bu.BringUpTest_ArrayMD2.ArrayMD2	BringUpTest_ArrayMD2, BringUp	ArrayMD2	int32(int32,int32)	ok	range:0..1
+bu.BringUpTest_ArrayMD2.TestEntryPoint	BringUpTest_ArrayMD2, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_ArrayMD2.ctor	BringUpTest_ArrayMD2, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_ArrayObj.ArrayObj	BringUpTest_ArrayObj, BringUp	ArrayObj	int32(int32)	skip:ilc	none:skip
-bu.BringUpTest_ArrayObj.TestEntryPoint	BringUpTest_ArrayObj, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_ArrayObj.ctor	BringUpTest_ArrayObj, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_ArrayObj.TestEntryPoint	BringUpTest_ArrayObj, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_ArrayObj.ctor	BringUpTest_ArrayObj, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_AsgAdd1.AsgAdd1	BringUpTest_AsgAdd1, BringUp	AsgAdd1	int32(int32)	ok	auto
-bu.BringUpTest_AsgAdd1.TestEntryPoint	BringUpTest_AsgAdd1, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_AsgAdd1.ctor	BringUpTest_AsgAdd1, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_AsgAdd1.TestEntryPoint	BringUpTest_AsgAdd1, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_AsgAdd1.ctor	BringUpTest_AsgAdd1, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_AsgAnd1.AsgAnd1	BringUpTest_AsgAnd1, BringUp	AsgAnd1	int32(int32)	ok	auto
-bu.BringUpTest_AsgAnd1.TestEntryPoint	BringUpTest_AsgAnd1, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_AsgAnd1.ctor	BringUpTest_AsgAnd1, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_AsgAnd1.TestEntryPoint	BringUpTest_AsgAnd1, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_AsgAnd1.ctor	BringUpTest_AsgAnd1, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_AsgOr1.AsgOr1	BringUpTest_AsgOr1, BringUp	AsgOr1	int32(int32)	ok	auto
-bu.BringUpTest_AsgOr1.TestEntryPoint	BringUpTest_AsgOr1, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_AsgOr1.ctor	BringUpTest_AsgOr1, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_AsgOr1.TestEntryPoint	BringUpTest_AsgOr1, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_AsgOr1.ctor	BringUpTest_AsgOr1, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_AsgSub1.AsgSub1	BringUpTest_AsgSub1, BringUp	AsgSub1	int32(int32)	ok	auto
-bu.BringUpTest_AsgSub1.TestEntryPoint	BringUpTest_AsgSub1, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_AsgSub1.ctor	BringUpTest_AsgSub1, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_AsgSub1.TestEntryPoint	BringUpTest_AsgSub1, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_AsgSub1.ctor	BringUpTest_AsgSub1, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_AsgXor1.AsgXor1	BringUpTest_AsgXor1, BringUp	AsgXor1	int32(int32)	ok	auto
-bu.BringUpTest_AsgXor1.TestEntryPoint	BringUpTest_AsgXor1, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_AsgXor1.ctor	BringUpTest_AsgXor1, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_AsgXor1.TestEntryPoint	BringUpTest_AsgXor1, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_AsgXor1.ctor	BringUpTest_AsgXor1, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_BinaryRMW.BinaryRMW	BringUpTest_BinaryRMW, BringUp	BinaryRMW	void(ref int32,int32)	ok	auto
-bu.BringUpTest_BinaryRMW.TestEntryPoint	BringUpTest_BinaryRMW, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_BinaryRMW.ctor	BringUpTest_BinaryRMW, BringUp	.ctor	instance void()	nyi:call	none:nyi
-bu.BringUpTest_Call1.M	BringUpTest_Call1, BringUp	M	void()	nyi:call	none:nyi
-bu.BringUpTest_Call1.Call1	BringUpTest_Call1, BringUp	Call1	void()	nyi:call	none:nyi
-bu.BringUpTest_Call1.ctor	BringUpTest_Call1, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_BinaryRMW.TestEntryPoint	BringUpTest_BinaryRMW, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_BinaryRMW.ctor	BringUpTest_BinaryRMW, BringUp	.ctor	instance void()	ok	none:instance
+bu.BringUpTest_Call1.M	BringUpTest_Call1, BringUp	M	void()	ok	auto
+bu.BringUpTest_Call1.Call1	BringUpTest_Call1, BringUp	Call1	void()	ok	auto
+bu.BringUpTest_Call1.ctor	BringUpTest_Call1, BringUp	.ctor	instance void()	ok	none:instance
 bu.Test_CastThenBinop.DowncastOr	Test_CastThenBinop, BringUp	DowncastOr	int32(int32,int32)	ok	auto
 bu.Test_CastThenBinop.UpcastAnd	Test_CastThenBinop, BringUp	UpcastAnd	int64(int32,int32)	ok	auto
 bu.Test_CastThenBinop.UpcastAnd_ComplexExpression	Test_CastThenBinop, BringUp	UpcastAnd_ComplexExpression	int64(int32,int32)	ok	auto
 bu.Test_CastThenBinop.UpcastAnd_SideEffect	Test_CastThenBinop, BringUp	UpcastAnd_SideEffect	int64(int32,int32,ref int32,ref int32)	ok	auto
-bu.Test_CastThenBinop.DowncastAnd_Overflow	Test_CastThenBinop, BringUp	DowncastAnd_Overflow	int32(int32,int32)	nyi:checked	none:nyi
-bu.Test_CastThenBinop.UpcastXor_SignExtension	Test_CastThenBinop, BringUp	UpcastXor_SignExtension	uint16()	nyi:static/ok	auto
-bu.Test_CastThenBinop.TestEntryPoint	Test_CastThenBinop, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.Test_CastThenBinop.ctor	Test_CastThenBinop, BringUp	.ctor	instance void()	nyi:call	none:nyi
-bu.Test_CastThenBinop.cctor	Test_CastThenBinop, BringUp	.cctor	void()	nyi:static	none:nyi
+bu.Test_CastThenBinop.DowncastAnd_Overflow	Test_CastThenBinop, BringUp	DowncastAnd_Overflow	int32(int32,int32)	ok	range:0..255
+bu.Test_CastThenBinop.UpcastXor_SignExtension	Test_CastThenBinop, BringUp	UpcastXor_SignExtension	uint16()	ok	auto
+bu.Test_CastThenBinop.TestEntryPoint	Test_CastThenBinop, BringUp	TestEntryPoint	int32()	ok	auto
+bu.Test_CastThenBinop.ctor	Test_CastThenBinop, BringUp	.ctor	instance void()	ok	none:instance
+bu.Test_CastThenBinop.cctor	Test_CastThenBinop, BringUp	.cctor	void()	ok	none:cctor
 bu.BringUpTest_CnsBool.CnsBool	BringUpTest_CnsBool, BringUp	CnsBool	bool(bool)	ok	auto
-bu.BringUpTest_CnsBool.TestEntryPoint	BringUpTest_CnsBool, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_CnsBool.ctor	BringUpTest_CnsBool, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_CnsBool.TestEntryPoint	BringUpTest_CnsBool, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_CnsBool.ctor	BringUpTest_CnsBool, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_CnsLng1.CnsLng1	BringUpTest_CnsLng1, BringUp	CnsLng1	int64()	ok	auto
-bu.BringUpTest_CnsLng1.TestEntryPoint	BringUpTest_CnsLng1, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_CnsLng1.ctor	BringUpTest_CnsLng1, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_CnsLng1.TestEntryPoint	BringUpTest_CnsLng1, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_CnsLng1.ctor	BringUpTest_CnsLng1, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_DblAdd.DblAdd	BringUpTest_DblAdd, BringUp	DblAdd	float64(float64,float64)	ok	auto
-bu.BringUpTest_DblAdd.TestEntryPoint	BringUpTest_DblAdd, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_DblAdd.ctor	BringUpTest_DblAdd, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_DblAdd.TestEntryPoint	BringUpTest_DblAdd, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_DblAdd.ctor	BringUpTest_DblAdd, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_DblAddConst.DblAddConst	BringUpTest_DblAddConst, BringUp	DblAddConst	float64(float64)	ok	auto
-bu.BringUpTest_DblAddConst.TestEntryPoint	BringUpTest_DblAddConst, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_DblAddConst.ctor	BringUpTest_DblAddConst, BringUp	.ctor	instance void()	nyi:call	none:nyi
-bu.BringUpTest_DblArea.DblSqrt	BringUpTest_DblArea, BringUp	DblSqrt	float64(float64)	nyi:call/ok	auto
-bu.BringUpTest_DblArea.DblArea	BringUpTest_DblArea, BringUp	DblArea	float64(float64,float64,float64)	nyi:call	none:nyi
-bu.BringUpTest_DblArea.TestEntryPoint	BringUpTest_DblArea, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_DblArea.ctor	BringUpTest_DblArea, BringUp	.ctor	instance void()	nyi:call	none:nyi
-bu.BringUpTest_DblArray.DblArray	BringUpTest_DblArray, BringUp	DblArray	float64(class System.Double[],float64)	nyi:array/ok	none:class
-bu.BringUpTest_DblArray.TestEntryPoint	BringUpTest_DblArray, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_DblArray.ctor	BringUpTest_DblArray, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_DblAddConst.TestEntryPoint	BringUpTest_DblAddConst, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_DblAddConst.ctor	BringUpTest_DblAddConst, BringUp	.ctor	instance void()	ok	none:instance
+bu.BringUpTest_DblArea.DblSqrt	BringUpTest_DblArea, BringUp	DblSqrt	float64(float64)	ok	auto
+bu.BringUpTest_DblArea.DblArea	BringUpTest_DblArea, BringUp	DblArea	float64(float64,float64,float64)	ok	auto
+bu.BringUpTest_DblArea.TestEntryPoint	BringUpTest_DblArea, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_DblArea.ctor	BringUpTest_DblArea, BringUp	.ctor	instance void()	ok	none:instance
+bu.BringUpTest_DblArray.DblArray	BringUpTest_DblArray, BringUp	DblArray	float64(class System.Double[],float64)	ok	none:class
+bu.BringUpTest_DblArray.TestEntryPoint	BringUpTest_DblArray, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_DblArray.ctor	BringUpTest_DblArray, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_DblAvg2.DblAvg2	BringUpTest_DblAvg2, BringUp	DblAvg2	float64(float64,float64)	ok	auto
-bu.BringUpTest_DblAvg2.TestEntryPoint	BringUpTest_DblAvg2, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_DblAvg2.ctor	BringUpTest_DblAvg2, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_DblAvg2.TestEntryPoint	BringUpTest_DblAvg2, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_DblAvg2.ctor	BringUpTest_DblAvg2, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_DblAvg6.DblAvg6	BringUpTest_DblAvg6, BringUp	DblAvg6	float64(float64,float64,float64,float64,float64,float64)	ok	auto
-bu.BringUpTest_DblAvg6.TestEntryPoint	BringUpTest_DblAvg6, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_DblAvg6.ctor	BringUpTest_DblAvg6, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_DblAvg6.TestEntryPoint	BringUpTest_DblAvg6, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_DblAvg6.ctor	BringUpTest_DblAvg6, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_DblCall1.DblNeg	BringUpTest_DblCall1, BringUp	DblNeg	float64(float64)	ok	auto
-bu.BringUpTest_DblCall1.DblCall1	BringUpTest_DblCall1, BringUp	DblCall1	float64(float64)	nyi:call	none:nyi
-bu.BringUpTest_DblCall1.TestEntryPoint	BringUpTest_DblCall1, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_DblCall1.ctor	BringUpTest_DblCall1, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_DblCall1.DblCall1	BringUpTest_DblCall1, BringUp	DblCall1	float64(float64)	ok	auto
+bu.BringUpTest_DblCall1.TestEntryPoint	BringUpTest_DblCall1, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_DblCall1.ctor	BringUpTest_DblCall1, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_DblCall2.DblAvg2	BringUpTest_DblCall2, BringUp	DblAvg2	float64(float64,float64)	ok	auto
-bu.BringUpTest_DblCall2.DblCall2	BringUpTest_DblCall2, BringUp	DblCall2	float64(float64,float64,float64,float64)	nyi:call	none:nyi
-bu.BringUpTest_DblCall2.TestEntryPoint	BringUpTest_DblCall2, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_DblCall2.ctor	BringUpTest_DblCall2, BringUp	.ctor	instance void()	nyi:call	none:nyi
-bu.BringUpTest_DblDist.sqrt	BringUpTest_DblDist, BringUp	sqrt	float64(float64)	nyi:call/ok	auto
-bu.BringUpTest_DblDist.DblDist	BringUpTest_DblDist, BringUp	DblDist	float64(float64,float64,float64,float64)	nyi:call	none:nyi
-bu.BringUpTest_DblDist.TestEntryPoint	BringUpTest_DblDist, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_DblDist.ctor	BringUpTest_DblDist, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_DblCall2.DblCall2	BringUpTest_DblCall2, BringUp	DblCall2	float64(float64,float64,float64,float64)	ok	auto
+bu.BringUpTest_DblCall2.TestEntryPoint	BringUpTest_DblCall2, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_DblCall2.ctor	BringUpTest_DblCall2, BringUp	.ctor	instance void()	ok	none:instance
+bu.BringUpTest_DblDist.sqrt	BringUpTest_DblDist, BringUp	sqrt	float64(float64)	ok	auto
+bu.BringUpTest_DblDist.DblDist	BringUpTest_DblDist, BringUp	DblDist	float64(float64,float64,float64,float64)	ok	auto
+bu.BringUpTest_DblDist.TestEntryPoint	BringUpTest_DblDist, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_DblDist.ctor	BringUpTest_DblDist, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_DblDiv.DblDiv	BringUpTest_DblDiv, BringUp	DblDiv	float64(float64,float64)	ok	auto
-bu.BringUpTest_DblDiv.TestEntryPoint	BringUpTest_DblDiv, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_DblDiv.ctor	BringUpTest_DblDiv, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_DblDiv.TestEntryPoint	BringUpTest_DblDiv, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_DblDiv.ctor	BringUpTest_DblDiv, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_DblDivConst.DblDivConst	BringUpTest_DblDivConst, BringUp	DblDivConst	float64(float64)	ok	auto
-bu.BringUpTest_DblDivConst.TestEntryPoint	BringUpTest_DblDivConst, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_DblDivConst.ctor	BringUpTest_DblDivConst, BringUp	.ctor	instance void()	nyi:call	none:nyi
-bu.BringUpTest_DblFillArray.DblArray	BringUpTest_DblFillArray, BringUp	DblArray	float64(class System.Double[])	nyi:array/ok	none:class
-bu.BringUpTest_DblFillArray.DblFillArray	BringUpTest_DblFillArray, BringUp	DblFillArray	int32(class System.Double[],int32,int32,float64)	nyi:array	none:nyi
-bu.BringUpTest_DblFillArray.TestEntryPoint	BringUpTest_DblFillArray, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_DblFillArray.ctor	BringUpTest_DblFillArray, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_DblDivConst.TestEntryPoint	BringUpTest_DblDivConst, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_DblDivConst.ctor	BringUpTest_DblDivConst, BringUp	.ctor	instance void()	ok	none:instance
+bu.BringUpTest_DblFillArray.DblArray	BringUpTest_DblFillArray, BringUp	DblArray	float64(class System.Double[])	ok	none:class
+bu.BringUpTest_DblFillArray.DblFillArray	BringUpTest_DblFillArray, BringUp	DblFillArray	int32(class System.Double[],int32,int32,float64)	ok	none:class
+bu.BringUpTest_DblFillArray.TestEntryPoint	BringUpTest_DblFillArray, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_DblFillArray.ctor	BringUpTest_DblFillArray, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_DblMul.DblMul	BringUpTest_DblMul, BringUp	DblMul	float64(float64,float64)	ok	auto
-bu.BringUpTest_DblMul.TestEntryPoint	BringUpTest_DblMul, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_DblMul.ctor	BringUpTest_DblMul, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_DblMul.TestEntryPoint	BringUpTest_DblMul, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_DblMul.ctor	BringUpTest_DblMul, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_DblMulConst.DblMulConst	BringUpTest_DblMulConst, BringUp	DblMulConst	float64(float64)	ok	auto
-bu.BringUpTest_DblMulConst.TestEntryPoint	BringUpTest_DblMulConst, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_DblMulConst.ctor	BringUpTest_DblMulConst, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_DblMulConst.TestEntryPoint	BringUpTest_DblMulConst, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_DblMulConst.ctor	BringUpTest_DblMulConst, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_DblNeg.DblNeg	BringUpTest_DblNeg, BringUp	DblNeg	float64(float64)	ok	auto
-bu.BringUpTest_DblNeg.TestEntryPoint	BringUpTest_DblNeg, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_DblNeg.ctor	BringUpTest_DblNeg, BringUp	.ctor	instance void()	nyi:call	none:nyi
-bu.BringUpTest_DblRem.DblRem	BringUpTest_DblRem, BringUp	DblRem	float64(float64,float64)	nyi:rem	none:nyi
-bu.BringUpTest_DblRem.TestEntryPoint	BringUpTest_DblRem, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_DblRem.ctor	BringUpTest_DblRem, BringUp	.ctor	instance void()	nyi:call	none:nyi
-bu.BringUpTest_DblRoots.DblRoots	BringUpTest_DblRoots, BringUp	DblRoots	void(float64,float64,float64,ref float64,ref float64)	nyi:call/ok	auto
-bu.BringUpTest_DblRoots.TestEntryPoint	BringUpTest_DblRoots, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_DblRoots.ctor	BringUpTest_DblRoots, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_DblNeg.TestEntryPoint	BringUpTest_DblNeg, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_DblNeg.ctor	BringUpTest_DblNeg, BringUp	.ctor	instance void()	ok	none:instance
+bu.BringUpTest_DblRem.DblRem	BringUpTest_DblRem, BringUp	DblRem	float64(float64,float64)	ok	auto
+bu.BringUpTest_DblRem.TestEntryPoint	BringUpTest_DblRem, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_DblRem.ctor	BringUpTest_DblRem, BringUp	.ctor	instance void()	ok	none:instance
+bu.BringUpTest_DblRoots.DblRoots	BringUpTest_DblRoots, BringUp	DblRoots	void(float64,float64,float64,ref float64,ref float64)	ok	auto
+bu.BringUpTest_DblRoots.TestEntryPoint	BringUpTest_DblRoots, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_DblRoots.ctor	BringUpTest_DblRoots, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_DblSub.DblSub	BringUpTest_DblSub, BringUp	DblSub	float64(float64,float64)	ok	auto
-bu.BringUpTest_DblSub.TestEntryPoint	BringUpTest_DblSub, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_DblSub.ctor	BringUpTest_DblSub, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_DblSub.TestEntryPoint	BringUpTest_DblSub, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_DblSub.ctor	BringUpTest_DblSub, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_DblSubConst.DblSubConst	BringUpTest_DblSubConst, BringUp	DblSubConst	float64(float64)	ok	auto
-bu.BringUpTest_DblSubConst.TestEntryPoint	BringUpTest_DblSubConst, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_DblSubConst.ctor	BringUpTest_DblSubConst, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_DblSubConst.TestEntryPoint	BringUpTest_DblSubConst, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_DblSubConst.ctor	BringUpTest_DblSubConst, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_DblVar.DblVar	BringUpTest_DblVar, BringUp	DblVar	float64(float64,float64)	ok	auto
-bu.BringUpTest_DblVar.TestEntryPoint	BringUpTest_DblVar, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_DblVar.ctor	BringUpTest_DblVar, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_DblVar.TestEntryPoint	BringUpTest_DblVar, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_DblVar.ctor	BringUpTest_DblVar, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_Eq1.Eq1	BringUpTest_Eq1, BringUp	Eq1	bool(int32)	ok	auto
-bu.BringUpTest_Eq1.TestEntryPoint	BringUpTest_Eq1, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_Eq1.ctor	BringUpTest_Eq1, BringUp	.ctor	instance void()	nyi:call	none:nyi
-bu.BringUpTest_FactorialRec.FactorialRec	BringUpTest_FactorialRec, BringUp	FactorialRec	int32(int32)	nyi:call	none:nyi
-bu.BringUpTest_FactorialRec.TestEntryPoint	BringUpTest_FactorialRec, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_FactorialRec.ctor	BringUpTest_FactorialRec, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_Eq1.TestEntryPoint	BringUpTest_Eq1, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_Eq1.ctor	BringUpTest_Eq1, BringUp	.ctor	instance void()	ok	none:instance
+bu.BringUpTest_FactorialRec.FactorialRec	BringUpTest_FactorialRec, BringUp	FactorialRec	int32(int32)	ok	range:0..12
+bu.BringUpTest_FactorialRec.TestEntryPoint	BringUpTest_FactorialRec, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_FactorialRec.ctor	BringUpTest_FactorialRec, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_FibLoop.FibLoop	BringUpTest_FibLoop, BringUp	FibLoop	int32(int32)	ok	range:-5..100
-bu.BringUpTest_FibLoop.TestEntryPoint	BringUpTest_FibLoop, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_FibLoop.ctor	BringUpTest_FibLoop, BringUp	.ctor	instance void()	nyi:call	none:nyi
-bu.BringUpTest_FiboRec.FiboRec	BringUpTest_FiboRec, BringUp	FiboRec	int32(int32,int32,int32)	nyi:call	none:nyi
-bu.BringUpTest_FiboRec.TestEntryPoint	BringUpTest_FiboRec, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_FiboRec.ctor	BringUpTest_FiboRec, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_FibLoop.TestEntryPoint	BringUpTest_FibLoop, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_FibLoop.ctor	BringUpTest_FibLoop, BringUp	.ctor	instance void()	ok	none:instance
+bu.BringUpTest_FiboRec.FiboRec	BringUpTest_FiboRec, BringUp	FiboRec	int32(int32,int32,int32)	ok	range:-5..20
+bu.BringUpTest_FiboRec.TestEntryPoint	BringUpTest_FiboRec, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_FiboRec.ctor	BringUpTest_FiboRec, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_FPAdd.FPAdd	BringUpTest_FPAdd, BringUp	FPAdd	float32(float32,float32)	ok	auto
-bu.BringUpTest_FPAdd.TestEntryPoint	BringUpTest_FPAdd, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_FPAdd.ctor	BringUpTest_FPAdd, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_FPAdd.TestEntryPoint	BringUpTest_FPAdd, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_FPAdd.ctor	BringUpTest_FPAdd, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_FPAddConst.FPAddConst	BringUpTest_FPAddConst, BringUp	FPAddConst	float32(float32)	ok	auto
-bu.BringUpTest_FPAddConst.TestEntryPoint	BringUpTest_FPAddConst, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_FPAddConst.ctor	BringUpTest_FPAddConst, BringUp	.ctor	instance void()	nyi:call	none:nyi
-bu.BringUpTest_FPArea.FPSqrt	BringUpTest_FPArea, BringUp	FPSqrt	float32(float32)	nyi:call/ok	auto
-bu.BringUpTest_FPArea.FPArea	BringUpTest_FPArea, BringUp	FPArea	float32(float32,float32,float32)	nyi:call	none:nyi
-bu.BringUpTest_FPArea.TestEntryPoint	BringUpTest_FPArea, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_FPArea.ctor	BringUpTest_FPArea, BringUp	.ctor	instance void()	nyi:call	none:nyi
-bu.BringUpTest_FPArray.FPArray	BringUpTest_FPArray, BringUp	FPArray	float32(class System.Single[],float32)	nyi:array/ok	none:class
-bu.BringUpTest_FPArray.TestEntryPoint	BringUpTest_FPArray, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_FPArray.ctor	BringUpTest_FPArray, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_FPAddConst.TestEntryPoint	BringUpTest_FPAddConst, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_FPAddConst.ctor	BringUpTest_FPAddConst, BringUp	.ctor	instance void()	ok	none:instance
+bu.BringUpTest_FPArea.FPSqrt	BringUpTest_FPArea, BringUp	FPSqrt	float32(float32)	ok	auto
+bu.BringUpTest_FPArea.FPArea	BringUpTest_FPArea, BringUp	FPArea	float32(float32,float32,float32)	ok	auto
+bu.BringUpTest_FPArea.TestEntryPoint	BringUpTest_FPArea, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_FPArea.ctor	BringUpTest_FPArea, BringUp	.ctor	instance void()	ok	none:instance
+bu.BringUpTest_FPArray.FPArray	BringUpTest_FPArray, BringUp	FPArray	float32(class System.Single[],float32)	ok	none:class
+bu.BringUpTest_FPArray.TestEntryPoint	BringUpTest_FPArray, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_FPArray.ctor	BringUpTest_FPArray, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_FPAvg2.FPAvg2	BringUpTest_FPAvg2, BringUp	FPAvg2	float32(float32,float32)	ok	auto
-bu.BringUpTest_FPAvg2.TestEntryPoint	BringUpTest_FPAvg2, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_FPAvg2.ctor	BringUpTest_FPAvg2, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_FPAvg2.TestEntryPoint	BringUpTest_FPAvg2, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_FPAvg2.ctor	BringUpTest_FPAvg2, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_FPAvg6.FPAvg6	BringUpTest_FPAvg6, BringUp	FPAvg6	float32(float32,float32,float32,float32,float32,float32)	ok	auto
-bu.BringUpTest_FPAvg6.TestEntryPoint	BringUpTest_FPAvg6, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_FPAvg6.ctor	BringUpTest_FPAvg6, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_FPAvg6.TestEntryPoint	BringUpTest_FPAvg6, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_FPAvg6.ctor	BringUpTest_FPAvg6, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_FPCall1.FPNeg	BringUpTest_FPCall1, BringUp	FPNeg	float32(float32)	ok	auto
-bu.BringUpTest_FPCall1.FPCall1	BringUpTest_FPCall1, BringUp	FPCall1	float32(float32)	nyi:call	none:nyi
-bu.BringUpTest_FPCall1.TestEntryPoint	BringUpTest_FPCall1, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_FPCall1.ctor	BringUpTest_FPCall1, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_FPCall1.FPCall1	BringUpTest_FPCall1, BringUp	FPCall1	float32(float32)	ok	auto
+bu.BringUpTest_FPCall1.TestEntryPoint	BringUpTest_FPCall1, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_FPCall1.ctor	BringUpTest_FPCall1, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_FPCall2.FPAvg2	BringUpTest_FPCall2, BringUp	FPAvg2	float32(float32,float32)	ok	auto
-bu.BringUpTest_FPCall2.FPCall2	BringUpTest_FPCall2, BringUp	FPCall2	float32(float32,float32,float32,float32)	nyi:call	none:nyi
-bu.BringUpTest_FPCall2.TestEntryPoint	BringUpTest_FPCall2, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_FPCall2.ctor	BringUpTest_FPCall2, BringUp	.ctor	instance void()	nyi:call	none:nyi
-bu.BringUpTest_FPConvDbl2Lng.FPConvDbl2Lng	BringUpTest_FPConvDbl2Lng, BringUp	FPConvDbl2Lng	int64(float64)	nyi:lconv	none:nyi
+bu.BringUpTest_FPCall2.FPCall2	BringUpTest_FPCall2, BringUp	FPCall2	float32(float32,float32,float32,float32)	ok	auto
+bu.BringUpTest_FPCall2.TestEntryPoint	BringUpTest_FPCall2, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_FPCall2.ctor	BringUpTest_FPCall2, BringUp	.ctor	instance void()	ok	none:instance
+bu.BringUpTest_FPConvDbl2Lng.FPConvDbl2Lng	BringUpTest_FPConvDbl2Lng, BringUp	FPConvDbl2Lng	int64(float64)	ok	auto
 bu.BringUpTest_FPConvDbl2Lng.FPConvDbl2Lng-2	BringUpTest_FPConvDbl2Lng, BringUp	FPConvDbl2Lng	uint64(float32)	skip:overload	none:skip
-bu.BringUpTest_FPConvDbl2Lng.TestEntryPoint	BringUpTest_FPConvDbl2Lng, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_FPConvDbl2Lng.ctor	BringUpTest_FPConvDbl2Lng, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_FPConvDbl2Lng.TestEntryPoint	BringUpTest_FPConvDbl2Lng, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_FPConvDbl2Lng.ctor	BringUpTest_FPConvDbl2Lng, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_FPConvF2F.FPConvF2F	BringUpTest_FPConvF2F, BringUp	FPConvF2F	float64(float32)	ok	auto
 bu.BringUpTest_FPConvF2F.FPConvF2F-2	BringUpTest_FPConvF2F, BringUp	FPConvF2F	float32(float64)	skip:overload	none:skip
-bu.BringUpTest_FPConvF2F.TestEntryPoint	BringUpTest_FPConvF2F, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_FPConvF2F.ctor	BringUpTest_FPConvF2F, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_FPConvF2F.TestEntryPoint	BringUpTest_FPConvF2F, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_FPConvF2F.ctor	BringUpTest_FPConvF2F, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_FPConvF2I.FPConvF2I	BringUpTest_FPConvF2I, BringUp	FPConvF2I	int32(float32)	ok	auto
 bu.BringUpTest_FPConvF2I.FPConvF2I-2	BringUpTest_FPConvF2I, BringUp	FPConvF2I	uint8(float64)	skip:overload	none:skip
-bu.BringUpTest_FPConvF2I.TestEntryPoint	BringUpTest_FPConvF2I, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_FPConvF2I.ctor	BringUpTest_FPConvF2I, BringUp	.ctor	instance void()	nyi:call	none:nyi
-bu.BringUpTest_FPConvF2Lng.FPConvF2Lng	BringUpTest_FPConvF2Lng, BringUp	FPConvF2Lng	int64(float32)	nyi:lconv	none:nyi
+bu.BringUpTest_FPConvF2I.TestEntryPoint	BringUpTest_FPConvF2I, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_FPConvF2I.ctor	BringUpTest_FPConvF2I, BringUp	.ctor	instance void()	ok	none:instance
+bu.BringUpTest_FPConvF2Lng.FPConvF2Lng	BringUpTest_FPConvF2Lng, BringUp	FPConvF2Lng	int64(float32)	ok	auto
 bu.BringUpTest_FPConvF2Lng.FPConvF2Lng-2	BringUpTest_FPConvF2Lng, BringUp	FPConvF2Lng	uint64(float64)	skip:overload	none:skip
-bu.BringUpTest_FPConvF2Lng.TestEntryPoint	BringUpTest_FPConvF2Lng, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_FPConvF2Lng.ctor	BringUpTest_FPConvF2Lng, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_FPConvF2Lng.TestEntryPoint	BringUpTest_FPConvF2Lng, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_FPConvF2Lng.ctor	BringUpTest_FPConvF2Lng, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_FPConvI2F.FPConvI2F	BringUpTest_FPConvI2F, BringUp	FPConvI2F	float32(int32)	ok	auto
 bu.BringUpTest_FPConvI2F.FPConvI2F-2	BringUpTest_FPConvI2F, BringUp	FPConvI2F	float64(uint32)	skip:overload	none:skip
 bu.BringUpTest_FPConvI2F.FPConvI2F-3	BringUpTest_FPConvI2F, BringUp	FPConvI2F	float64(int64)	skip:overload	none:skip
 bu.BringUpTest_FPConvI2F.FPConvI2F-4	BringUpTest_FPConvI2F, BringUp	FPConvI2F	float64(uint64)	skip:overload	none:skip
 bu.BringUpTest_FPConvI2F.FPConvI2F-5	BringUpTest_FPConvI2F, BringUp	FPConvI2F	float32(uint8)	skip:overload	none:skip
 bu.BringUpTest_FPConvI2F.FPConvI2F-6	BringUpTest_FPConvI2F, BringUp	FPConvI2F	float32(int16)	skip:overload	none:skip
-bu.BringUpTest_FPConvI2F.TestEntryPoint	BringUpTest_FPConvI2F, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_FPConvI2F.ctor	BringUpTest_FPConvI2F, BringUp	.ctor	instance void()	nyi:call	none:nyi
-bu.BringUpTest_FPDist.FPDist	BringUpTest_FPDist, BringUp	FPDist	float32(float32,float32,float32,float32)	nyi:call/ok	auto
-bu.BringUpTest_FPDist.TestEntryPoint	BringUpTest_FPDist, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_FPDist.ctor	BringUpTest_FPDist, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_FPConvI2F.TestEntryPoint	BringUpTest_FPConvI2F, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_FPConvI2F.ctor	BringUpTest_FPConvI2F, BringUp	.ctor	instance void()	ok	none:instance
+bu.BringUpTest_FPDist.FPDist	BringUpTest_FPDist, BringUp	FPDist	float32(float32,float32,float32,float32)	ok	auto
+bu.BringUpTest_FPDist.TestEntryPoint	BringUpTest_FPDist, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_FPDist.ctor	BringUpTest_FPDist, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_FPDiv.FPDiv	BringUpTest_FPDiv, BringUp	FPDiv	float32(float32,float32)	ok	auto
-bu.BringUpTest_FPDiv.TestEntryPoint	BringUpTest_FPDiv, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_FPDiv.ctor	BringUpTest_FPDiv, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_FPDiv.TestEntryPoint	BringUpTest_FPDiv, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_FPDiv.ctor	BringUpTest_FPDiv, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_FPDivConst.FPDivConst	BringUpTest_FPDivConst, BringUp	FPDivConst	float32(float32)	ok	auto
-bu.BringUpTest_FPDivConst.TestEntryPoint	BringUpTest_FPDivConst, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_FPDivConst.ctor	BringUpTest_FPDivConst, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_FPDivConst.TestEntryPoint	BringUpTest_FPDivConst, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_FPDivConst.ctor	BringUpTest_FPDivConst, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_FPError.FPError	BringUpTest_FPError, BringUp	FPError	float32(float32,float32)	ok	auto
-bu.BringUpTest_FPError.TestEntryPoint	BringUpTest_FPError, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_FPError.ctor	BringUpTest_FPError, BringUp	.ctor	instance void()	nyi:call	none:nyi
-bu.BringUpTest_FPFillArray.FPArray	BringUpTest_FPFillArray, BringUp	FPArray	float32(class System.Single[])	nyi:array/ok	none:class
-bu.BringUpTest_FPFillArray.FPFillArray	BringUpTest_FPFillArray, BringUp	FPFillArray	int32(class System.Single[],int32,int32,float32)	nyi:array	none:nyi
-bu.BringUpTest_FPFillArray.TestEntryPoint	BringUpTest_FPFillArray, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_FPFillArray.ctor	BringUpTest_FPFillArray, BringUp	.ctor	instance void()	nyi:call	none:nyi
-bu.BringUpTest_FPMath.FPMath	BringUpTest_FPMath, BringUp	FPMath	int32()	nyi:call	none:nyi
+bu.BringUpTest_FPError.TestEntryPoint	BringUpTest_FPError, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_FPError.ctor	BringUpTest_FPError, BringUp	.ctor	instance void()	ok	none:instance
+bu.BringUpTest_FPFillArray.FPArray	BringUpTest_FPFillArray, BringUp	FPArray	float32(class System.Single[])	ok	none:class
+bu.BringUpTest_FPFillArray.FPFillArray	BringUpTest_FPFillArray, BringUp	FPFillArray	int32(class System.Single[],int32,int32,float32)	ok	none:class
+bu.BringUpTest_FPFillArray.TestEntryPoint	BringUpTest_FPFillArray, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_FPFillArray.ctor	BringUpTest_FPFillArray, BringUp	.ctor	instance void()	ok	none:instance
+bu.BringUpTest_FPMath.FPMath	BringUpTest_FPMath, BringUp	FPMath	int32()	ok	auto
 bu.BringUpTest_FPMath.FPMath-2	BringUpTest_FPMath, BringUp	FPMath	float64(float64)	skip:overload	none:skip
-bu.BringUpTest_FPMath.TestEntryPoint	BringUpTest_FPMath, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_FPMath.ctor	BringUpTest_FPMath, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_FPMath.TestEntryPoint	BringUpTest_FPMath, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_FPMath.ctor	BringUpTest_FPMath, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_FPMul.FPMul	BringUpTest_FPMul, BringUp	FPMul	float32(float32,float32)	ok	auto
-bu.BringUpTest_FPMul.TestEntryPoint	BringUpTest_FPMul, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_FPMul.ctor	BringUpTest_FPMul, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_FPMul.TestEntryPoint	BringUpTest_FPMul, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_FPMul.ctor	BringUpTest_FPMul, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_FPMulConst.FPMulConst	BringUpTest_FPMulConst, BringUp	FPMulConst	float32(float32)	ok	auto
-bu.BringUpTest_FPMulConst.TestEntryPoint	BringUpTest_FPMulConst, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_FPMulConst.ctor	BringUpTest_FPMulConst, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_FPMulConst.TestEntryPoint	BringUpTest_FPMulConst, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_FPMulConst.ctor	BringUpTest_FPMulConst, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_FPNeg.FPNeg	BringUpTest_FPNeg, BringUp	FPNeg	float32(float32)	ok	auto
-bu.BringUpTest_FPNeg.TestEntryPoint	BringUpTest_FPNeg, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_FPNeg.ctor	BringUpTest_FPNeg, BringUp	.ctor	instance void()	nyi:call	none:nyi
-bu.BringUpTest_FPRem.FPRem	BringUpTest_FPRem, BringUp	FPRem	float32(float32,float32)	nyi:rem	none:nyi
-bu.BringUpTest_FPRem.TestEntryPoint	BringUpTest_FPRem, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_FPRem.ctor	BringUpTest_FPRem, BringUp	.ctor	instance void()	nyi:call	none:nyi
-bu.BringUpTest_FPRoots.FPRoots	BringUpTest_FPRoots, BringUp	FPRoots	void(float32,float32,float32,ref float32,ref float32)	nyi:call	none:nyi
-bu.BringUpTest_FPRoots.TestEntryPoint	BringUpTest_FPRoots, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_FPRoots.ctor	BringUpTest_FPRoots, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_FPNeg.TestEntryPoint	BringUpTest_FPNeg, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_FPNeg.ctor	BringUpTest_FPNeg, BringUp	.ctor	instance void()	ok	none:instance
+bu.BringUpTest_FPRem.FPRem	BringUpTest_FPRem, BringUp	FPRem	float32(float32,float32)	ok	auto
+bu.BringUpTest_FPRem.TestEntryPoint	BringUpTest_FPRem, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_FPRem.ctor	BringUpTest_FPRem, BringUp	.ctor	instance void()	ok	none:instance
+bu.BringUpTest_FPRoots.FPRoots	BringUpTest_FPRoots, BringUp	FPRoots	void(float32,float32,float32,ref float32,ref float32)	ok	auto
+bu.BringUpTest_FPRoots.TestEntryPoint	BringUpTest_FPRoots, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_FPRoots.ctor	BringUpTest_FPRoots, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_FPSmall.FPSmall	BringUpTest_FPSmall, BringUp	FPSmall	float32(float32,float32)	ok	auto
-bu.BringUpTest_FPSmall.TestEntryPoint	BringUpTest_FPSmall, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_FPSmall.ctor	BringUpTest_FPSmall, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_FPSmall.TestEntryPoint	BringUpTest_FPSmall, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_FPSmall.ctor	BringUpTest_FPSmall, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_FPSub.FPSub	BringUpTest_FPSub, BringUp	FPSub	float32(float32,float32)	ok	auto
-bu.BringUpTest_FPSub.TestEntryPoint	BringUpTest_FPSub, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_FPSub.ctor	BringUpTest_FPSub, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_FPSub.TestEntryPoint	BringUpTest_FPSub, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_FPSub.ctor	BringUpTest_FPSub, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_FPSubConst.FPSubConst	BringUpTest_FPSubConst, BringUp	FPSubConst	float32(float32)	ok	auto
-bu.BringUpTest_FPSubConst.TestEntryPoint	BringUpTest_FPSubConst, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_FPSubConst.ctor	BringUpTest_FPSubConst, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_FPSubConst.TestEntryPoint	BringUpTest_FPSubConst, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_FPSubConst.ctor	BringUpTest_FPSubConst, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_FPVar.FPVar	BringUpTest_FPVar, BringUp	FPVar	float32(float32,float32)	ok	auto
-bu.BringUpTest_FPVar.TestEntryPoint	BringUpTest_FPVar, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_FPVar.ctor	BringUpTest_FPVar, BringUp	.ctor	instance void()	nyi:call	none:nyi
-bu.BringUpTest_Gcd.print	BringUpTest_Gcd, BringUp	print	void(int32,int32)	nyi:call	none:nyi
-bu.BringUpTest_Gcd.Gcd	BringUpTest_Gcd, BringUp	Gcd	int32(int32,int32)	nyi:call	none:nyi
-bu.BringUpTest_Gcd.TestEntryPoint	BringUpTest_Gcd, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_Gcd.ctor	BringUpTest_Gcd, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_FPVar.TestEntryPoint	BringUpTest_FPVar, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_FPVar.ctor	BringUpTest_FPVar, BringUp	.ctor	instance void()	ok	none:instance
+bu.BringUpTest_Gcd.print	BringUpTest_Gcd, BringUp	print	void(int32,int32)	ok	auto
+bu.BringUpTest_Gcd.Gcd	BringUpTest_Gcd, BringUp	Gcd	int32(int32,int32)	ok	range:0..2147483647
+bu.BringUpTest_Gcd.TestEntryPoint	BringUpTest_Gcd, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_Gcd.ctor	BringUpTest_Gcd, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_Ge1.Ge1	BringUpTest_Ge1, BringUp	Ge1	bool(int32)	ok	auto
-bu.BringUpTest_Ge1.TestEntryPoint	BringUpTest_Ge1, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_Ge1.ctor	BringUpTest_Ge1, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_Ge1.TestEntryPoint	BringUpTest_Ge1, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_Ge1.ctor	BringUpTest_Ge1, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_Gt1.Gt1	BringUpTest_Gt1, BringUp	Gt1	bool(int32)	ok	auto
-bu.BringUpTest_Gt1.TestEntryPoint	BringUpTest_Gt1, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_Gt1.ctor	BringUpTest_Gt1, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_Gt1.TestEntryPoint	BringUpTest_Gt1, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_Gt1.ctor	BringUpTest_Gt1, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_Ind1.Ind1	BringUpTest_Ind1, BringUp	Ind1	void(ref int32)	ok	auto
-bu.BringUpTest_Ind1.TestEntryPoint	BringUpTest_Ind1, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_Ind1.ctor	BringUpTest_Ind1, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_Ind1.TestEntryPoint	BringUpTest_Ind1, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_Ind1.ctor	BringUpTest_Ind1, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_InitObj.InitObj	BringUpTest_InitObj, BringUp	InitObj	bool()	ok	auto
-bu.BringUpTest_InitObj.TestEntryPoint	BringUpTest_InitObj, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_InitObj.ctor	BringUpTest_InitObj, BringUp	.ctor	instance void()	nyi:call	none:nyi
-bu.MiscMethods.ctor	MiscMethods, BringUp	.ctor	instance void(int32,int32)	nyi:call	none:nyi
-bu.MiscMethods.Sum	MiscMethods, BringUp	Sum	instance int32(class System.Int32[])	nyi:array/ok	none:instance
+bu.BringUpTest_InitObj.TestEntryPoint	BringUpTest_InitObj, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_InitObj.ctor	BringUpTest_InitObj, BringUp	.ctor	instance void()	ok	none:instance
+bu.MiscMethods.ctor	MiscMethods, BringUp	.ctor	instance void(int32,int32)	ok	none:instance
+bu.MiscMethods.Sum	MiscMethods, BringUp	Sum	instance int32(class System.Int32[])	ok	none:instance
 bu.MiscMethods.Sum-2	MiscMethods, BringUp	Sum	instance float32(class System.Single[])	skip:overload	none:skip
 bu.MiscMethods.Sum-3	MiscMethods, BringUp	Sum	instance float64(class System.Double[])	skip:overload	none:skip
 bu.MiscMethods.Sum-4	MiscMethods, BringUp	Sum	instance int32(int32,int32,int32,int32,int32)	skip:overload	none:skip
 bu.MiscMethods.Sum-5	MiscMethods, BringUp	Sum	instance float32(float32,float32,float32,float32,float32)	skip:overload	none:skip
 bu.MiscMethods.Sum-6	MiscMethods, BringUp	Sum	instance float64(float64,float64,float64,float64,float64)	skip:overload	none:skip
-bu.MiscMethods.Print	MiscMethods, BringUp	Print	instance void(int32)	nyi:call	none:nyi
+bu.MiscMethods.Print	MiscMethods, BringUp	Print	instance void(int32)	ok	none:instance
 bu.MiscMethods.InstanceCalls	MiscMethods, BringUp	InstanceCalls	instance bool(class MiscMethods)	ok	none:instance
-bu.BringUpTest_InstanceCalls.floatEqual	BringUpTest_InstanceCalls, BringUp	floatEqual	bool(float32,float32)	nyi:call/ok	auto
-bu.BringUpTest_InstanceCalls.doubleEqual	BringUpTest_InstanceCalls, BringUp	doubleEqual	bool(float64,float64)	nyi:call/ok	auto
-bu.BringUpTest_InstanceCalls.InstanceCalls	BringUpTest_InstanceCalls, BringUp	InstanceCalls	int32(class MiscMethods,class System.Int32[])	nyi:call	none:nyi
+bu.BringUpTest_InstanceCalls.floatEqual	BringUpTest_InstanceCalls, BringUp	floatEqual	bool(float32,float32)	ok	auto
+bu.BringUpTest_InstanceCalls.doubleEqual	BringUpTest_InstanceCalls, BringUp	doubleEqual	bool(float64,float64)	ok	auto
+bu.BringUpTest_InstanceCalls.InstanceCalls	BringUpTest_InstanceCalls, BringUp	InstanceCalls	int32(class MiscMethods,class System.Int32[])	ok	none:class
 bu.BringUpTest_InstanceCalls.InstanceCalls-2	BringUpTest_InstanceCalls, BringUp	InstanceCalls	int32(class MiscMethods,class System.Single[])	skip:overload	none:skip
 bu.BringUpTest_InstanceCalls.InstanceCalls-3	BringUpTest_InstanceCalls, BringUp	InstanceCalls	int32(class MiscMethods,class System.Double[],float64,float64,float64,float64,float64)	skip:overload	none:skip
-bu.BringUpTest_InstanceCalls.TestEntryPoint	BringUpTest_InstanceCalls, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_InstanceCalls.ctor	BringUpTest_InstanceCalls, BringUp	.ctor	instance void()	nyi:call	none:nyi
-bu.BringUpTest_IntArraySum.IntArraySum	BringUpTest_IntArraySum, BringUp	IntArraySum	int32(class System.Int32[],int32)	nyi:array	none:nyi
-bu.BringUpTest_IntArraySum.TestEntryPoint	BringUpTest_IntArraySum, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_IntArraySum.ctor	BringUpTest_IntArraySum, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_InstanceCalls.TestEntryPoint	BringUpTest_InstanceCalls, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_InstanceCalls.ctor	BringUpTest_InstanceCalls, BringUp	.ctor	instance void()	ok	none:instance
+bu.BringUpTest_IntArraySum.IntArraySum	BringUpTest_IntArraySum, BringUp	IntArraySum	int32(class System.Int32[],int32)	ok	none:class
+bu.BringUpTest_IntArraySum.TestEntryPoint	BringUpTest_IntArraySum, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_IntArraySum.ctor	BringUpTest_IntArraySum, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_IntConv.IntConv	BringUpTest_IntConv, BringUp	IntConv	int64(int32)	ok	auto
 bu.BringUpTest_IntConv.IntConv-2	BringUpTest_IntConv, BringUp	IntConv	int64(uint32)	skip:overload	none:skip
 bu.BringUpTest_IntConv.IntConv-3	BringUpTest_IntConv, BringUp	IntConv	int32(uint16)	skip:overload	none:skip
 bu.BringUpTest_IntConv.IntConv-4	BringUpTest_IntConv, BringUp	IntConv	int32(uint8)	skip:overload	none:skip
 bu.BringUpTest_IntConv.IntConv-5	BringUpTest_IntConv, BringUp	IntConv	uint8(int16)	skip:overload	none:skip
 bu.BringUpTest_IntConv.IntConv-6	BringUpTest_IntConv, BringUp	IntConv	uint32(int64)	skip:overload	none:skip
-bu.BringUpTest_IntConv.TestEntryPoint	BringUpTest_IntConv, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_IntConv.ctor	BringUpTest_IntConv, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_IntConv.TestEntryPoint	BringUpTest_IntConv, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_IntConv.ctor	BringUpTest_IntConv, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_Jmp1.Jmp1	BringUpTest_Jmp1, BringUp	Jmp1	int32(int32)	ok	auto
-bu.BringUpTest_Jmp1.TestEntryPoint	BringUpTest_Jmp1, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_Jmp1.ctor	BringUpTest_Jmp1, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_Jmp1.TestEntryPoint	BringUpTest_Jmp1, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_Jmp1.ctor	BringUpTest_Jmp1, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_JTrue1.JTrue1	BringUpTest_JTrue1, BringUp	JTrue1	int32(int32)	ok	auto
-bu.BringUpTest_JTrue1.TestEntryPoint	BringUpTest_JTrue1, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_JTrue1.ctor	BringUpTest_JTrue1, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_JTrue1.TestEntryPoint	BringUpTest_JTrue1, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_JTrue1.ctor	BringUpTest_JTrue1, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_JTrueEqDbl.JTrueEqDbl	BringUpTest_JTrueEqDbl, BringUp	JTrueEqDbl	int32(float64)	ok	auto
-bu.BringUpTest_JTrueEqDbl.TestEntryPoint	BringUpTest_JTrueEqDbl, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_JTrueEqDbl.ctor	BringUpTest_JTrueEqDbl, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_JTrueEqDbl.TestEntryPoint	BringUpTest_JTrueEqDbl, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_JTrueEqDbl.ctor	BringUpTest_JTrueEqDbl, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_JTrueEqFP.JTrueEqFP	BringUpTest_JTrueEqFP, BringUp	JTrueEqFP	int32(float32)	ok	auto
-bu.BringUpTest_JTrueEqFP.TestEntryPoint	BringUpTest_JTrueEqFP, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_JTrueEqFP.ctor	BringUpTest_JTrueEqFP, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_JTrueEqFP.TestEntryPoint	BringUpTest_JTrueEqFP, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_JTrueEqFP.ctor	BringUpTest_JTrueEqFP, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_JTrueEqInt1.JTrueEqInt1	BringUpTest_JTrueEqInt1, BringUp	JTrueEqInt1	int32(int32)	ok	auto
-bu.BringUpTest_JTrueEqInt1.TestEntryPoint	BringUpTest_JTrueEqInt1, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_JTrueEqInt1.ctor	BringUpTest_JTrueEqInt1, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_JTrueEqInt1.TestEntryPoint	BringUpTest_JTrueEqInt1, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_JTrueEqInt1.ctor	BringUpTest_JTrueEqInt1, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_JTrueGeDbl.JTrueGeDbl	BringUpTest_JTrueGeDbl, BringUp	JTrueGeDbl	int32(float64)	ok	auto
-bu.BringUpTest_JTrueGeDbl.TestEntryPoint	BringUpTest_JTrueGeDbl, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_JTrueGeDbl.ctor	BringUpTest_JTrueGeDbl, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_JTrueGeDbl.TestEntryPoint	BringUpTest_JTrueGeDbl, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_JTrueGeDbl.ctor	BringUpTest_JTrueGeDbl, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_JTrueGeFP.JTrueGeFP	BringUpTest_JTrueGeFP, BringUp	JTrueGeFP	int32(float32)	ok	auto
-bu.BringUpTest_JTrueGeFP.TestEntryPoint	BringUpTest_JTrueGeFP, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_JTrueGeFP.ctor	BringUpTest_JTrueGeFP, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_JTrueGeFP.TestEntryPoint	BringUpTest_JTrueGeFP, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_JTrueGeFP.ctor	BringUpTest_JTrueGeFP, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_JTrueGeInt1.JTrueGeInt1	BringUpTest_JTrueGeInt1, BringUp	JTrueGeInt1	int32(int32)	ok	auto
-bu.BringUpTest_JTrueGeInt1.TestEntryPoint	BringUpTest_JTrueGeInt1, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_JTrueGeInt1.ctor	BringUpTest_JTrueGeInt1, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_JTrueGeInt1.TestEntryPoint	BringUpTest_JTrueGeInt1, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_JTrueGeInt1.ctor	BringUpTest_JTrueGeInt1, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_JTrueGtDbl.JTrueGtDbl	BringUpTest_JTrueGtDbl, BringUp	JTrueGtDbl	int32(float64)	ok	auto
-bu.BringUpTest_JTrueGtDbl.TestEntryPoint	BringUpTest_JTrueGtDbl, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_JTrueGtDbl.ctor	BringUpTest_JTrueGtDbl, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_JTrueGtDbl.TestEntryPoint	BringUpTest_JTrueGtDbl, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_JTrueGtDbl.ctor	BringUpTest_JTrueGtDbl, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_JTrueGtFP.JTrueGtFP	BringUpTest_JTrueGtFP, BringUp	JTrueGtFP	int32(float32)	ok	auto
-bu.BringUpTest_JTrueGtFP.TestEntryPoint	BringUpTest_JTrueGtFP, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_JTrueGtFP.ctor	BringUpTest_JTrueGtFP, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_JTrueGtFP.TestEntryPoint	BringUpTest_JTrueGtFP, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_JTrueGtFP.ctor	BringUpTest_JTrueGtFP, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_JTrueGtInt1.JTrueGtInt1	BringUpTest_JTrueGtInt1, BringUp	JTrueGtInt1	int32(int32)	ok	auto
-bu.BringUpTest_JTrueGtInt1.TestEntryPoint	BringUpTest_JTrueGtInt1, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_JTrueGtInt1.ctor	BringUpTest_JTrueGtInt1, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_JTrueGtInt1.TestEntryPoint	BringUpTest_JTrueGtInt1, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_JTrueGtInt1.ctor	BringUpTest_JTrueGtInt1, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_JTrueLeDbl.JTrueLeDbl	BringUpTest_JTrueLeDbl, BringUp	JTrueLeDbl	int32(float64)	ok	auto
-bu.BringUpTest_JTrueLeDbl.TestEntryPoint	BringUpTest_JTrueLeDbl, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_JTrueLeDbl.ctor	BringUpTest_JTrueLeDbl, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_JTrueLeDbl.TestEntryPoint	BringUpTest_JTrueLeDbl, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_JTrueLeDbl.ctor	BringUpTest_JTrueLeDbl, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_JTrueLeFP.JTrueLeFP	BringUpTest_JTrueLeFP, BringUp	JTrueLeFP	int32(float32)	ok	auto
-bu.BringUpTest_JTrueLeFP.TestEntryPoint	BringUpTest_JTrueLeFP, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_JTrueLeFP.ctor	BringUpTest_JTrueLeFP, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_JTrueLeFP.TestEntryPoint	BringUpTest_JTrueLeFP, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_JTrueLeFP.ctor	BringUpTest_JTrueLeFP, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_JTrueLeInt1.JTrueLeInt1	BringUpTest_JTrueLeInt1, BringUp	JTrueLeInt1	int32(int32)	ok	auto
-bu.BringUpTest_JTrueLeInt1.TestEntryPoint	BringUpTest_JTrueLeInt1, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_JTrueLeInt1.ctor	BringUpTest_JTrueLeInt1, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_JTrueLeInt1.TestEntryPoint	BringUpTest_JTrueLeInt1, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_JTrueLeInt1.ctor	BringUpTest_JTrueLeInt1, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_JTrueLtDbl.JTrueLtDbl	BringUpTest_JTrueLtDbl, BringUp	JTrueLtDbl	int32(float64)	ok	auto
-bu.BringUpTest_JTrueLtDbl.TestEntryPoint	BringUpTest_JTrueLtDbl, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_JTrueLtDbl.ctor	BringUpTest_JTrueLtDbl, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_JTrueLtDbl.TestEntryPoint	BringUpTest_JTrueLtDbl, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_JTrueLtDbl.ctor	BringUpTest_JTrueLtDbl, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_JTrueLtFP.JTrueLtFP	BringUpTest_JTrueLtFP, BringUp	JTrueLtFP	int32(float32)	ok	auto
-bu.BringUpTest_JTrueLtFP.TestEntryPoint	BringUpTest_JTrueLtFP, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_JTrueLtFP.ctor	BringUpTest_JTrueLtFP, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_JTrueLtFP.TestEntryPoint	BringUpTest_JTrueLtFP, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_JTrueLtFP.ctor	BringUpTest_JTrueLtFP, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_JTrueLtInt1.JTrueLtInt1	BringUpTest_JTrueLtInt1, BringUp	JTrueLtInt1	int32(int32)	ok	auto
-bu.BringUpTest_JTrueLtInt1.TestEntryPoint	BringUpTest_JTrueLtInt1, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_JTrueLtInt1.ctor	BringUpTest_JTrueLtInt1, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_JTrueLtInt1.TestEntryPoint	BringUpTest_JTrueLtInt1, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_JTrueLtInt1.ctor	BringUpTest_JTrueLtInt1, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_JTrueNeDbl.JTrueNeDbl	BringUpTest_JTrueNeDbl, BringUp	JTrueNeDbl	int32(float64)	ok	auto
-bu.BringUpTest_JTrueNeDbl.TestEntryPoint	BringUpTest_JTrueNeDbl, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_JTrueNeDbl.ctor	BringUpTest_JTrueNeDbl, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_JTrueNeDbl.TestEntryPoint	BringUpTest_JTrueNeDbl, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_JTrueNeDbl.ctor	BringUpTest_JTrueNeDbl, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_JTrueNeFP.JTrueNeFP	BringUpTest_JTrueNeFP, BringUp	JTrueNeFP	int32(float32)	ok	auto
-bu.BringUpTest_JTrueNeFP.TestEntryPoint	BringUpTest_JTrueNeFP, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_JTrueNeFP.ctor	BringUpTest_JTrueNeFP, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_JTrueNeFP.TestEntryPoint	BringUpTest_JTrueNeFP, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_JTrueNeFP.ctor	BringUpTest_JTrueNeFP, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_JTrueNeInt1.JTrueNeInt1	BringUpTest_JTrueNeInt1, BringUp	JTrueNeInt1	int32(int32)	ok	auto
-bu.BringUpTest_JTrueNeInt1.TestEntryPoint	BringUpTest_JTrueNeInt1, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_JTrueNeInt1.ctor	BringUpTest_JTrueNeInt1, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_JTrueNeInt1.TestEntryPoint	BringUpTest_JTrueNeInt1, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_JTrueNeInt1.ctor	BringUpTest_JTrueNeInt1, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_Le1.Le1	BringUpTest_Le1, BringUp	Le1	bool(int32)	ok	auto
-bu.BringUpTest_Le1.TestEntryPoint	BringUpTest_Le1, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_Le1.ctor	BringUpTest_Le1, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_Le1.TestEntryPoint	BringUpTest_Le1, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_Le1.ctor	BringUpTest_Le1, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_LeftShift.LeftShift	BringUpTest_LeftShift, BringUp	LeftShift	int32(int32,int32)	ok	auto
-bu.BringUpTest_LeftShift.TestEntryPoint	BringUpTest_LeftShift, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_LeftShift.ctor	BringUpTest_LeftShift, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_LeftShift.TestEntryPoint	BringUpTest_LeftShift, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_LeftShift.ctor	BringUpTest_LeftShift, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_LngConv.LngConv	BringUpTest_LngConv, BringUp	LngConv	int32(int64,ref int32)	ok	auto
 bu.BringUpTest_LngConv.LngConv-2	BringUpTest_LngConv, BringUp	LngConv	uint32(int64,ref uint32)	skip:overload	none:skip
 bu.BringUpTest_LngConv.LngConv-3	BringUpTest_LngConv, BringUp	LngConv	uint16(int64,ref uint16)	skip:overload	none:skip
@@ -423,187 +418,187 @@ bu.BringUpTest_LngConv.LngConv-4	BringUpTest_LngConv, BringUp	LngConv	uint8(int6
 bu.BringUpTest_LngConv.LngConv-5	BringUpTest_LngConv, BringUp	LngConv	int16(int64,ref int16)	skip:overload	none:skip
 bu.BringUpTest_LngConv.LngConv-6	BringUpTest_LngConv, BringUp	LngConv	int8(int64,ref int8)	skip:overload	none:skip
 bu.BringUpTest_LngConv.LngConv-7	BringUpTest_LngConv, BringUp	LngConv	uint32()	skip:overload	none:skip
-bu.BringUpTest_LngConv.TestEntryPoint	BringUpTest_LngConv, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_LngConv.ctor	BringUpTest_LngConv, BringUp	.ctor	instance void()	nyi:call	none:nyi
-bu.BringUpTest_Localloc.Localloc	BringUpTest_Localloc, BringUp	Localloc	void()	nyi:call	none:nyi
+bu.BringUpTest_LngConv.TestEntryPoint	BringUpTest_LngConv, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_LngConv.ctor	BringUpTest_LngConv, BringUp	.ctor	instance void()	ok	none:instance
+bu.BringUpTest_Localloc.Localloc	BringUpTest_Localloc, BringUp	Localloc	void()	ok	auto
 bu.BringUpTest_Localloc.Localloc-2	BringUpTest_Localloc, BringUp	Localloc	void(uint8)	skip:overload	none:skip
-bu.BringUpTest_Localloc.TestEntryPoint	BringUpTest_Localloc, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_Localloc.ctor	BringUpTest_Localloc, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_Localloc.TestEntryPoint	BringUpTest_Localloc, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_Localloc.ctor	BringUpTest_Localloc, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_LocallocB_N_PSP.CHECK	BringUpTest_LocallocB_N_PSP, BringUp	CHECK	bool(uint8,uint8)	ok	auto
-bu.BringUpTest_LocallocB_N_PSP.LocallocB_N_PSP	BringUpTest_LocallocB_N_PSP, BringUp	LocallocB_N_PSP	int32(int32)	nyi:localloc	none:nyi
-bu.BringUpTest_LocallocB_N_PSP.TestEntryPoint	BringUpTest_LocallocB_N_PSP, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_LocallocB_N_PSP.ctor	BringUpTest_LocallocB_N_PSP, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_LocallocB_N_PSP.LocallocB_N_PSP	BringUpTest_LocallocB_N_PSP, BringUp	LocallocB_N_PSP	int32(int32)	ok	range:0..10000
+bu.BringUpTest_LocallocB_N_PSP.TestEntryPoint	BringUpTest_LocallocB_N_PSP, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_LocallocB_N_PSP.ctor	BringUpTest_LocallocB_N_PSP, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_LocallocB_N.CHECK	BringUpTest_LocallocB_N, BringUp	CHECK	bool(uint8,uint8)	ok	auto
-bu.BringUpTest_LocallocB_N.LocallocB_N	BringUpTest_LocallocB_N, BringUp	LocallocB_N	int32(int32)	nyi:localloc	none:nyi
-bu.BringUpTest_LocallocB_N.TestEntryPoint	BringUpTest_LocallocB_N, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_LocallocB_N.ctor	BringUpTest_LocallocB_N, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_LocallocB_N.LocallocB_N	BringUpTest_LocallocB_N, BringUp	LocallocB_N	int32(int32)	ok	range:0..10000
+bu.BringUpTest_LocallocB_N.TestEntryPoint	BringUpTest_LocallocB_N, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_LocallocB_N.ctor	BringUpTest_LocallocB_N, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_LocallocCnstB1_PSP.CHECK	BringUpTest_LocallocCnstB1_PSP, BringUp	CHECK	bool(uint8,uint8)	ok	auto
-bu.BringUpTest_LocallocCnstB1_PSP.LocallocCnstB1_PSP	BringUpTest_LocallocCnstB1_PSP, BringUp	LocallocCnstB1_PSP	int32()	nyi:call	none:nyi
-bu.BringUpTest_LocallocCnstB1_PSP.TestEntryPoint	BringUpTest_LocallocCnstB1_PSP, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_LocallocCnstB1_PSP.ctor	BringUpTest_LocallocCnstB1_PSP, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_LocallocCnstB1_PSP.LocallocCnstB1_PSP	BringUpTest_LocallocCnstB1_PSP, BringUp	LocallocCnstB1_PSP	int32()	ok	auto
+bu.BringUpTest_LocallocCnstB1_PSP.TestEntryPoint	BringUpTest_LocallocCnstB1_PSP, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_LocallocCnstB1_PSP.ctor	BringUpTest_LocallocCnstB1_PSP, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_LocallocCnstB1.CHECK	BringUpTest_LocallocCnstB1, BringUp	CHECK	bool(uint8,uint8)	ok	auto
-bu.BringUpTest_LocallocCnstB1.LocallocCnstB1	BringUpTest_LocallocCnstB1, BringUp	LocallocCnstB1	int32()	nyi:call	none:nyi
-bu.BringUpTest_LocallocCnstB1.TestEntryPoint	BringUpTest_LocallocCnstB1, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_LocallocCnstB1.ctor	BringUpTest_LocallocCnstB1, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_LocallocCnstB1.LocallocCnstB1	BringUpTest_LocallocCnstB1, BringUp	LocallocCnstB1	int32()	ok	auto
+bu.BringUpTest_LocallocCnstB1.TestEntryPoint	BringUpTest_LocallocCnstB1, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_LocallocCnstB1.ctor	BringUpTest_LocallocCnstB1, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_LocallocCnstB117_PSP.CHECK	BringUpTest_LocallocCnstB117_PSP, BringUp	CHECK	bool(uint8,uint8)	ok	auto
-bu.BringUpTest_LocallocCnstB117_PSP.LocallocCnstB117_PSP	BringUpTest_LocallocCnstB117_PSP, BringUp	LocallocCnstB117_PSP	int32()	nyi:localloc	none:nyi
-bu.BringUpTest_LocallocCnstB117_PSP.TestEntryPoint	BringUpTest_LocallocCnstB117_PSP, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_LocallocCnstB117_PSP.ctor	BringUpTest_LocallocCnstB117_PSP, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_LocallocCnstB117_PSP.LocallocCnstB117_PSP	BringUpTest_LocallocCnstB117_PSP, BringUp	LocallocCnstB117_PSP	int32()	ok	auto
+bu.BringUpTest_LocallocCnstB117_PSP.TestEntryPoint	BringUpTest_LocallocCnstB117_PSP, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_LocallocCnstB117_PSP.ctor	BringUpTest_LocallocCnstB117_PSP, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_LocallocCnstB117.CHECK	BringUpTest_LocallocCnstB117, BringUp	CHECK	bool(uint8,uint8)	ok	auto
-bu.BringUpTest_LocallocCnstB117.LocallocCnstB117	BringUpTest_LocallocCnstB117, BringUp	LocallocCnstB117	int32()	nyi:localloc	none:nyi
-bu.BringUpTest_LocallocCnstB117.TestEntryPoint	BringUpTest_LocallocCnstB117, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_LocallocCnstB117.ctor	BringUpTest_LocallocCnstB117, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_LocallocCnstB117.LocallocCnstB117	BringUpTest_LocallocCnstB117, BringUp	LocallocCnstB117	int32()	ok	auto
+bu.BringUpTest_LocallocCnstB117.TestEntryPoint	BringUpTest_LocallocCnstB117, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_LocallocCnstB117.ctor	BringUpTest_LocallocCnstB117, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_LocallocCnstB32_Loop.CHECK	BringUpTest_LocallocCnstB32_Loop, BringUp	CHECK	bool(uint8,uint8)	ok	auto
-bu.BringUpTest_LocallocCnstB32_Loop.LocallocCnstB32_Loop	BringUpTest_LocallocCnstB32_Loop, BringUp	LocallocCnstB32_Loop	int32(int32)	nyi:localloc	none:nyi
-bu.BringUpTest_LocallocCnstB32_Loop.TestEntryPoint	BringUpTest_LocallocCnstB32_Loop, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_LocallocCnstB32_Loop.ctor	BringUpTest_LocallocCnstB32_Loop, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_LocallocCnstB32_Loop.LocallocCnstB32_Loop	BringUpTest_LocallocCnstB32_Loop, BringUp	LocallocCnstB32_Loop	int32(int32)	ok	range:0..10000
+bu.BringUpTest_LocallocCnstB32_Loop.TestEntryPoint	BringUpTest_LocallocCnstB32_Loop, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_LocallocCnstB32_Loop.ctor	BringUpTest_LocallocCnstB32_Loop, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_LocallocCnstB5_PSP.CHECK	BringUpTest_LocallocCnstB5_PSP, BringUp	CHECK	bool(uint8,uint8)	ok	auto
-bu.BringUpTest_LocallocCnstB5_PSP.LocallocCnstB5_PSP	BringUpTest_LocallocCnstB5_PSP, BringUp	LocallocCnstB5_PSP	int32()	nyi:call	none:nyi
-bu.BringUpTest_LocallocCnstB5_PSP.TestEntryPoint	BringUpTest_LocallocCnstB5_PSP, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_LocallocCnstB5_PSP.ctor	BringUpTest_LocallocCnstB5_PSP, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_LocallocCnstB5_PSP.LocallocCnstB5_PSP	BringUpTest_LocallocCnstB5_PSP, BringUp	LocallocCnstB5_PSP	int32()	ok	auto
+bu.BringUpTest_LocallocCnstB5_PSP.TestEntryPoint	BringUpTest_LocallocCnstB5_PSP, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_LocallocCnstB5_PSP.ctor	BringUpTest_LocallocCnstB5_PSP, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_LocallocCnstB5.CHECK	BringUpTest_LocallocCnstB5, BringUp	CHECK	bool(uint8,uint8)	ok	auto
-bu.BringUpTest_LocallocCnstB5.LocallocCnstB5	BringUpTest_LocallocCnstB5, BringUp	LocallocCnstB5	int32()	nyi:call	none:nyi
-bu.BringUpTest_LocallocCnstB5.TestEntryPoint	BringUpTest_LocallocCnstB5, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_LocallocCnstB5.ctor	BringUpTest_LocallocCnstB5, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_LocallocCnstB5.LocallocCnstB5	BringUpTest_LocallocCnstB5, BringUp	LocallocCnstB5	int32()	ok	auto
+bu.BringUpTest_LocallocCnstB5.TestEntryPoint	BringUpTest_LocallocCnstB5, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_LocallocCnstB5.ctor	BringUpTest_LocallocCnstB5, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_LocallocCnstB5001_PSP.CHECK	BringUpTest_LocallocCnstB5001_PSP, BringUp	CHECK	bool(uint8,uint8)	ok	auto
-bu.BringUpTest_LocallocCnstB5001_PSP.LocallocCnstB5001_PSP	BringUpTest_LocallocCnstB5001_PSP, BringUp	LocallocCnstB5001_PSP	int32()	nyi:localloc	none:nyi
-bu.BringUpTest_LocallocCnstB5001_PSP.TestEntryPoint	BringUpTest_LocallocCnstB5001_PSP, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_LocallocCnstB5001_PSP.ctor	BringUpTest_LocallocCnstB5001_PSP, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_LocallocCnstB5001_PSP.LocallocCnstB5001_PSP	BringUpTest_LocallocCnstB5001_PSP, BringUp	LocallocCnstB5001_PSP	int32()	ok	auto
+bu.BringUpTest_LocallocCnstB5001_PSP.TestEntryPoint	BringUpTest_LocallocCnstB5001_PSP, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_LocallocCnstB5001_PSP.ctor	BringUpTest_LocallocCnstB5001_PSP, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_LocallocCnstB5001.CHECK	BringUpTest_LocallocCnstB5001, BringUp	CHECK	bool(uint8,uint8)	ok	auto
-bu.BringUpTest_LocallocCnstB5001.LocallocCnstB5001	BringUpTest_LocallocCnstB5001, BringUp	LocallocCnstB5001	int32()	nyi:localloc	none:nyi
-bu.BringUpTest_LocallocCnstB5001.TestEntryPoint	BringUpTest_LocallocCnstB5001, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_LocallocCnstB5001.ctor	BringUpTest_LocallocCnstB5001, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_LocallocCnstB5001.LocallocCnstB5001	BringUpTest_LocallocCnstB5001, BringUp	LocallocCnstB5001	int32()	ok	auto
+bu.BringUpTest_LocallocCnstB5001.TestEntryPoint	BringUpTest_LocallocCnstB5001, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_LocallocCnstB5001.ctor	BringUpTest_LocallocCnstB5001, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_LongArgsAndReturn.LongArgsAndReturn	BringUpTest_LongArgsAndReturn, BringUp	LongArgsAndReturn	int64(int64,int64)	ok	auto
-bu.BringUpTest_LongArgsAndReturn.TestEntryPoint	BringUpTest_LongArgsAndReturn, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_LongArgsAndReturn.ctor	BringUpTest_LongArgsAndReturn, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_LongArgsAndReturn.TestEntryPoint	BringUpTest_LongArgsAndReturn, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_LongArgsAndReturn.ctor	BringUpTest_LongArgsAndReturn, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_Lt1.Lt1	BringUpTest_Lt1, BringUp	Lt1	bool(int32)	ok	auto
-bu.BringUpTest_Lt1.TestEntryPoint	BringUpTest_Lt1, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_Lt1.ctor	BringUpTest_Lt1, BringUp	.ctor	instance void()	nyi:call	none:nyi
-bu.ModConst.I4_Mod_0	ModConst, BringUp	I4_Mod_0	int32(int32)	nyi:rem	none:nyi
-bu.ModConst.I4_Mod_1	ModConst, BringUp	I4_Mod_1	int32(int32)	nyi:rem/ok	auto
-bu.ModConst.I4_Mod_Minus1	ModConst, BringUp	I4_Mod_Minus1	int32(int32)	nyi:rem	none:nyi
-bu.ModConst.I4_Mod_3	ModConst, BringUp	I4_Mod_3	int32(int32)	nyi:rem	none:nyi
-bu.ModConst.I4_ModRef_5	ModConst, BringUp	I4_ModRef_5	int32(ref int32)	nyi:rem	none:nyi
-bu.ModConst.I4_Mod_7	ModConst, BringUp	I4_Mod_7	int32(int32)	nyi:rem	none:nyi
-bu.ModConst.I4_Mod_Minus3	ModConst, BringUp	I4_Mod_Minus3	int32(int32)	nyi:rem	none:nyi
-bu.ModConst.I4_ModPow2_2	ModConst, BringUp	I4_ModPow2_2	int32(int32)	nyi:rem	none:nyi
-bu.ModConst.I4_ModPow2_Minus2	ModConst, BringUp	I4_ModPow2_Minus2	int32(int32)	nyi:rem	none:nyi
-bu.ModConst.I4_ModPow2_8	ModConst, BringUp	I4_ModPow2_8	int32(ref int32)	nyi:rem	none:nyi
-bu.ModConst.I4_ModPow2_Minus4	ModConst, BringUp	I4_ModPow2_Minus4	int32(int32)	nyi:rem	none:nyi
-bu.ModConst.I4_ModPow2_I4Min	ModConst, BringUp	I4_ModPow2_I4Min	int32(ref int32)	nyi:rem	none:nyi
-bu.ModConst.I4_ModPow2Embedded_4	ModConst, BringUp	I4_ModPow2Embedded_4	int32(int32,int32)	nyi:rem	none:nyi
-bu.ModConst.I4_ModPow2Call_8	ModConst, BringUp	I4_ModPow2Call_8	int32(int32)	nyi:call	none:nyi
-bu.ModConst.I8_Mod_0	ModConst, BringUp	I8_Mod_0	int64(int64)	nyi:rem	none:nyi
-bu.ModConst.I8_Mod_1	ModConst, BringUp	I8_Mod_1	int64(int64)	nyi:rem/ok	auto
-bu.ModConst.I8_Mod_Minus1	ModConst, BringUp	I8_Mod_Minus1	int64(int64)	nyi:rem	none:nyi
-bu.ModConst.I8_Mod_3	ModConst, BringUp	I8_Mod_3	int64(int64)	nyi:rem	none:nyi
-bu.ModConst.I8_Mod_5	ModConst, BringUp	I8_Mod_5	int64(int64)	nyi:rem	none:nyi
-bu.ModConst.I8_Mod_7	ModConst, BringUp	I8_Mod_7	int64(int64)	nyi:rem	none:nyi
-bu.ModConst.I8_Mod_Minus3	ModConst, BringUp	I8_Mod_Minus3	int64(int64)	nyi:rem	none:nyi
-bu.ModConst.I8_ModPow2_4	ModConst, BringUp	I8_ModPow2_4	int64(int64)	nyi:rem	none:nyi
-bu.ModConst.I8_ModPow2_Minus8	ModConst, BringUp	I8_ModPow2_Minus8	int64(int64)	nyi:rem	none:nyi
-bu.ModConst.I8_ModUncontainedPow2_1Shl32	ModConst, BringUp	I8_ModUncontainedPow2_1Shl32	int64(int64)	nyi:rem	none:nyi
-bu.ModConst.I8_ModUncontainedPow2_I8Min	ModConst, BringUp	I8_ModUncontainedPow2_I8Min	int64(int64)	nyi:rem	none:nyi
-bu.ModConst.I8_ModPow2Embedded_4	ModConst, BringUp	I8_ModPow2Embedded_4	int64(int64,int64)	nyi:rem	none:nyi
-bu.ModConst.I8_ModPow2Call_8	ModConst, BringUp	I8_ModPow2Call_8	int64(int64)	nyi:call	none:nyi
-bu.ModProgram.TestEntryPoint	ModProgram, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
+bu.BringUpTest_Lt1.TestEntryPoint	BringUpTest_Lt1, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_Lt1.ctor	BringUpTest_Lt1, BringUp	.ctor	instance void()	ok	none:instance
+bu.ModConst.I4_Mod_0	ModConst, BringUp	I4_Mod_0	int32(int32)	ok	none:throws
+bu.ModConst.I4_Mod_1	ModConst, BringUp	I4_Mod_1	int32(int32)	ok	auto
+bu.ModConst.I4_Mod_Minus1	ModConst, BringUp	I4_Mod_Minus1	int32(int32)	ok	range:-2147483647..2147483647
+bu.ModConst.I4_Mod_3	ModConst, BringUp	I4_Mod_3	int32(int32)	ok	auto
+bu.ModConst.I4_ModRef_5	ModConst, BringUp	I4_ModRef_5	int32(ref int32)	ok	auto
+bu.ModConst.I4_Mod_7	ModConst, BringUp	I4_Mod_7	int32(int32)	ok	auto
+bu.ModConst.I4_Mod_Minus3	ModConst, BringUp	I4_Mod_Minus3	int32(int32)	ok	auto
+bu.ModConst.I4_ModPow2_2	ModConst, BringUp	I4_ModPow2_2	int32(int32)	ok	auto
+bu.ModConst.I4_ModPow2_Minus2	ModConst, BringUp	I4_ModPow2_Minus2	int32(int32)	ok	auto
+bu.ModConst.I4_ModPow2_8	ModConst, BringUp	I4_ModPow2_8	int32(ref int32)	ok	auto
+bu.ModConst.I4_ModPow2_Minus4	ModConst, BringUp	I4_ModPow2_Minus4	int32(int32)	ok	auto
+bu.ModConst.I4_ModPow2_I4Min	ModConst, BringUp	I4_ModPow2_I4Min	int32(ref int32)	ok	auto
+bu.ModConst.I4_ModPow2Embedded_4	ModConst, BringUp	I4_ModPow2Embedded_4	int32(int32,int32)	ok	auto
+bu.ModConst.I4_ModPow2Call_8	ModConst, BringUp	I4_ModPow2Call_8	int32(int32)	ok	auto
+bu.ModConst.I8_Mod_0	ModConst, BringUp	I8_Mod_0	int64(int64)	ok	none:throws
+bu.ModConst.I8_Mod_1	ModConst, BringUp	I8_Mod_1	int64(int64)	ok	auto
+bu.ModConst.I8_Mod_Minus1	ModConst, BringUp	I8_Mod_Minus1	int64(int64)	ok	range:-9223372036854775807..9223372036854775807
+bu.ModConst.I8_Mod_3	ModConst, BringUp	I8_Mod_3	int64(int64)	ok	auto
+bu.ModConst.I8_Mod_5	ModConst, BringUp	I8_Mod_5	int64(int64)	ok	auto
+bu.ModConst.I8_Mod_7	ModConst, BringUp	I8_Mod_7	int64(int64)	ok	auto
+bu.ModConst.I8_Mod_Minus3	ModConst, BringUp	I8_Mod_Minus3	int64(int64)	ok	auto
+bu.ModConst.I8_ModPow2_4	ModConst, BringUp	I8_ModPow2_4	int64(int64)	ok	auto
+bu.ModConst.I8_ModPow2_Minus8	ModConst, BringUp	I8_ModPow2_Minus8	int64(int64)	ok	auto
+bu.ModConst.I8_ModUncontainedPow2_1Shl32	ModConst, BringUp	I8_ModUncontainedPow2_1Shl32	int64(int64)	ok	auto
+bu.ModConst.I8_ModUncontainedPow2_I8Min	ModConst, BringUp	I8_ModUncontainedPow2_I8Min	int64(int64)	ok	auto
+bu.ModConst.I8_ModPow2Embedded_4	ModConst, BringUp	I8_ModPow2Embedded_4	int64(int64,int64)	ok	auto
+bu.ModConst.I8_ModPow2Call_8	ModConst, BringUp	I8_ModPow2Call_8	int64(int64)	ok	auto
+bu.ModProgram.TestEntryPoint	ModProgram, BringUp	TestEntryPoint	int32()	ok	auto
 bu.BringUpTest_Ne1.Ne1	BringUpTest_Ne1, BringUp	Ne1	bool(int32)	ok	auto
-bu.BringUpTest_Ne1.TestEntryPoint	BringUpTest_Ne1, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_Ne1.ctor	BringUpTest_Ne1, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_Ne1.TestEntryPoint	BringUpTest_Ne1, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_Ne1.ctor	BringUpTest_Ne1, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_NegRMW.NegRMW	BringUpTest_NegRMW, BringUp	NegRMW	void(ref int32)	ok	auto
-bu.BringUpTest_NegRMW.TestEntryPoint	BringUpTest_NegRMW, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_NegRMW.ctor	BringUpTest_NegRMW, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_NegRMW.TestEntryPoint	BringUpTest_NegRMW, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_NegRMW.ctor	BringUpTest_NegRMW, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_NestedCall.NestedCall	BringUpTest_NestedCall, BringUp	NestedCall	int32(int32)	ok	auto
 bu.BringUpTest_NestedCall.NestedCall-2	BringUpTest_NestedCall, BringUp	NestedCall	int32(int32,int32)	skip:overload	none:skip
-bu.BringUpTest_NestedCall.TestEntryPoint	BringUpTest_NestedCall, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_NestedCall.ctor	BringUpTest_NestedCall, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_NestedCall.TestEntryPoint	BringUpTest_NestedCall, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_NestedCall.ctor	BringUpTest_NestedCall, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_NotAndNeg.NotAndNeg	BringUpTest_NotAndNeg, BringUp	NotAndNeg	int32(int32,int32)	ok	auto
-bu.BringUpTest_NotAndNeg.TestEntryPoint	BringUpTest_NotAndNeg, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_NotAndNeg.ctor	BringUpTest_NotAndNeg, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_NotAndNeg.TestEntryPoint	BringUpTest_NotAndNeg, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_NotAndNeg.ctor	BringUpTest_NotAndNeg, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_NotRMW.NotRMW	BringUpTest_NotRMW, BringUp	NotRMW	void(ref int32)	ok	auto
-bu.BringUpTest_NotRMW.TestEntryPoint	BringUpTest_NotRMW, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_NotRMW.ctor	BringUpTest_NotRMW, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_NotRMW.TestEntryPoint	BringUpTest_NotRMW, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_NotRMW.ctor	BringUpTest_NotRMW, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_Or1.Or1	BringUpTest_Or1, BringUp	Or1	int32(int32)	ok	auto
-bu.BringUpTest_Or1.TestEntryPoint	BringUpTest_Or1, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_Or1.ctor	BringUpTest_Or1, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_Or1.TestEntryPoint	BringUpTest_Or1, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_Or1.ctor	BringUpTest_Or1, BringUp	.ctor	instance void()	ok	none:instance
 bu.Struct1.ctor	Struct1, BringUp	.ctor	instance void(bool)	ok	none:instance
 bu.Struct8.ctor	Struct8, BringUp	.ctor	instance void(float64)	ok	none:instance
 bu.GenericClass`1.ctor	GenericClass`1, BringUp	.ctor	instance void()	skip:generic	none:skip
 bu.GenericException`1.ctor	GenericException`1, BringUp	.ctor	instance void()	skip:generic	none:skip
-bu.Test_RecursiveTailCall.TestStruct1Param	Test_RecursiveTailCall, BringUp	TestStruct1Param	bool(valuetype Struct1,int32)	nyi:call	none:nyi
+bu.Test_RecursiveTailCall.TestStruct1Param	Test_RecursiveTailCall, BringUp	TestStruct1Param	bool(valuetype Struct1,int32)	ok	none:valuetype
 bu.Test_RecursiveTailCall.CheckStruct1	Test_RecursiveTailCall, BringUp	CheckStruct1	bool(valuetype Struct1)	ok	none:valuetype
-bu.Test_RecursiveTailCall.TestStruct8Param	Test_RecursiveTailCall, BringUp	TestStruct8Param	bool(valuetype Struct8,int32)	nyi:call	none:nyi
+bu.Test_RecursiveTailCall.TestStruct8Param	Test_RecursiveTailCall, BringUp	TestStruct8Param	bool(valuetype Struct8,int32)	ok	none:valuetype
 bu.Test_RecursiveTailCall.CheckStruct8	Test_RecursiveTailCall, BringUp	CheckStruct8	bool(valuetype Struct8)	ok	none:valuetype
 bu.Test_RecursiveTailCall.TestGenericSharing	Test_RecursiveTailCall, BringUp	TestGenericSharing	instance bool()	skip:generic	none:skip
 bu.Test_RecursiveTailCall.TestGenericContext	Test_RecursiveTailCall, BringUp	TestGenericContext	int32(int32)	skip:generic	none:skip
-bu.Test_RecursiveTailCall.TestStackParam	Test_RecursiveTailCall, BringUp	TestStackParam	instance bool(int32,int32,int32,int32)	nyi:call/ok	none:instance
+bu.Test_RecursiveTailCall.TestStackParam	Test_RecursiveTailCall, BringUp	TestStackParam	instance bool(int32,int32,int32,int32)	ok	none:instance
 bu.Test_RecursiveTailCall.TestEntryPoint	Test_RecursiveTailCall, BringUp	TestEntryPoint	int32()	skip:ilc	none:skip
-bu.Test_RecursiveTailCall.ctor	Test_RecursiveTailCall, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.Test_RecursiveTailCall.ctor	Test_RecursiveTailCall, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_RightShiftRef.RightShiftRef	BringUpTest_RightShiftRef, BringUp	RightShiftRef	void(ref int32,int32)	ok	auto
-bu.BringUpTest_RightShiftRef.TestEntryPoint	BringUpTest_RightShiftRef, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_RightShiftRef.ctor	BringUpTest_RightShiftRef, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_RightShiftRef.TestEntryPoint	BringUpTest_RightShiftRef, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_RightShiftRef.ctor	BringUpTest_RightShiftRef, BringUp	.ctor	instance void()	ok	none:instance
 bu.Test_Rotate.rol32	Test_Rotate, BringUp	rol32	uint32(uint32,int32)	ok	auto
-bu.Test_Rotate.RotateByte	Test_Rotate, BringUp	RotateByte	uint32(class System.Byte[])	nyi:array	none:nyi
-bu.Test_Rotate.RotateUInt16	Test_Rotate, BringUp	RotateUInt16	uint32(class System.UInt16[])	nyi:array	none:nyi
-bu.Test_Rotate.RotateCast	Test_Rotate, BringUp	RotateCast	uint32(class System.Int32[])	nyi:array	none:nyi
-bu.Test_Rotate.RotateByteOptimized	Test_Rotate, BringUp	RotateByteOptimized	uint32(class System.Byte[])	nyi:array	none:nyi
+bu.Test_Rotate.RotateByte	Test_Rotate, BringUp	RotateByte	uint32(class System.Byte[])	ok	none:class
+bu.Test_Rotate.RotateUInt16	Test_Rotate, BringUp	RotateUInt16	uint32(class System.UInt16[])	ok	none:class
+bu.Test_Rotate.RotateCast	Test_Rotate, BringUp	RotateCast	uint32(class System.Int32[])	ok	none:class
+bu.Test_Rotate.RotateByteOptimized	Test_Rotate, BringUp	RotateByteOptimized	uint32(class System.Byte[])	ok	none:class
 bu.Test_Rotate.rol32_1	Test_Rotate, BringUp	rol32_1	uint32(uint32)	ok	auto
 bu.Test_Rotate.rol32_3	Test_Rotate, BringUp	rol32_3	uint32(uint32)	ok	auto
 bu.Test_Rotate.rol32comm	Test_Rotate, BringUp	rol32comm	uint32(uint32,int32)	ok	auto
 bu.Test_Rotate.flag	Test_Rotate, BringUp	flag	bool()	ok	auto
-bu.Test_Rotate.rol32const	Test_Rotate, BringUp	rol32const	uint32()	nyi:call	none:nyi
+bu.Test_Rotate.rol32const	Test_Rotate, BringUp	rol32const	uint32()	ok	auto
 bu.Test_Rotate.rol32xor	Test_Rotate, BringUp	rol32xor	uint32(uint32,int32)	ok	auto
 bu.Test_Rotate.ror32xor	Test_Rotate, BringUp	ror32xor	uint32(uint32,int32)	ok	auto
 bu.Test_Rotate.rol32xor_1	Test_Rotate, BringUp	rol32xor_1	uint32(uint32)	ok	auto
 bu.Test_Rotate.ror32	Test_Rotate, BringUp	ror32	uint32(uint32,int32)	ok	auto
 bu.Test_Rotate.ror32comm	Test_Rotate, BringUp	ror32comm	uint32(uint32,int32)	ok	auto
-bu.Test_Rotate.ror32const	Test_Rotate, BringUp	ror32const	uint32()	nyi:call	none:nyi
-bu.Test_Rotate.ror32vfield	Test_Rotate, BringUp	ror32vfield	instance uint32(int32)	nyi:volatile	none:nyi
-bu.Test_Rotate.rol64	Test_Rotate, BringUp	rol64	uint64(uint64,int32)	nyi:lshift	none:nyi
-bu.Test_Rotate.rol64xor	Test_Rotate, BringUp	rol64xor	uint64(uint64,int32)	nyi:lshift	none:nyi
-bu.Test_Rotate.ror64xor	Test_Rotate, BringUp	ror64xor	uint64(uint64,int32)	nyi:lshift	none:nyi
+bu.Test_Rotate.ror32const	Test_Rotate, BringUp	ror32const	uint32()	ok	auto
+bu.Test_Rotate.ror32vfield	Test_Rotate, BringUp	ror32vfield	instance uint32(int32)	ok	none:instance
+bu.Test_Rotate.rol64	Test_Rotate, BringUp	rol64	uint64(uint64,int32)	ok	auto
+bu.Test_Rotate.rol64xor	Test_Rotate, BringUp	rol64xor	uint64(uint64,int32)	ok	auto
+bu.Test_Rotate.ror64xor	Test_Rotate, BringUp	ror64xor	uint64(uint64,int32)	ok	auto
 bu.Test_Rotate.ror64xor_1	Test_Rotate, BringUp	ror64xor_1	uint64(uint64)	ok	auto
-bu.Test_Rotate.rol64comm	Test_Rotate, BringUp	rol64comm	uint64(uint64,int32)	nyi:lshift	none:nyi
-bu.Test_Rotate.rol64const	Test_Rotate, BringUp	rol64const	uint64()	nyi:call	none:nyi
+bu.Test_Rotate.rol64comm	Test_Rotate, BringUp	rol64comm	uint64(uint64,int32)	ok	auto
+bu.Test_Rotate.rol64const	Test_Rotate, BringUp	rol64const	uint64()	ok	auto
 bu.Test_Rotate.rol64_16	Test_Rotate, BringUp	rol64_16	uint64(uint64)	ok	auto
 bu.Test_Rotate.rol64_32	Test_Rotate, BringUp	rol64_32	uint64(uint64)	ok	auto
 bu.Test_Rotate.rol64_32_inplace	Test_Rotate, BringUp	rol64_32_inplace	uint64(uint64,uint64)	ok	auto
 bu.Test_Rotate.rol64_33	Test_Rotate, BringUp	rol64_33	uint64(uint64)	ok	auto
-bu.Test_Rotate.rol64field	Test_Rotate, BringUp	rol64field	instance uint64(int32)	nyi:lshift	none:nyi
-bu.Test_Rotate.ror64	Test_Rotate, BringUp	ror64	uint64(uint64,int32)	nyi:lshift	none:nyi
-bu.Test_Rotate.ror64comm	Test_Rotate, BringUp	ror64comm	uint64(uint64,int32)	nyi:lshift	none:nyi
-bu.Test_Rotate.ror64const	Test_Rotate, BringUp	ror64const	uint64()	nyi:call	none:nyi
+bu.Test_Rotate.rol64field	Test_Rotate, BringUp	rol64field	instance uint64(int32)	ok	none:instance
+bu.Test_Rotate.ror64	Test_Rotate, BringUp	ror64	uint64(uint64,int32)	ok	auto
+bu.Test_Rotate.ror64comm	Test_Rotate, BringUp	ror64comm	uint64(uint64,int32)	ok	auto
+bu.Test_Rotate.ror64const	Test_Rotate, BringUp	ror64const	uint64()	ok	auto
 bu.Test_Rotate.ror64_5	Test_Rotate, BringUp	ror64_5	uint64(uint64)	ok	auto
 bu.Test_Rotate.ror64_32	Test_Rotate, BringUp	ror64_32	uint64(uint64)	ok	auto
 bu.Test_Rotate.ror64_33	Test_Rotate, BringUp	ror64_33	uint64(uint64)	ok	auto
 bu.Test_Rotate.ror64_32_inplace	Test_Rotate, BringUp	ror64_32_inplace	uint64(uint64,uint64)	ok	auto
-bu.Test_Rotate.ror64sfield	Test_Rotate, BringUp	ror64sfield	uint64(int32)	nyi:static/ok	auto
-bu.Test_Rotate.rol32_call	Test_Rotate, BringUp	rol32_call	uint32(uint32,int32)	nyi:call	none:nyi
+bu.Test_Rotate.ror64sfield	Test_Rotate, BringUp	ror64sfield	uint64(int32)	ok	auto
+bu.Test_Rotate.rol32_call	Test_Rotate, BringUp	rol32_call	uint32(uint32,int32)	ok	auto
 bu.Test_Rotate.foo	Test_Rotate, BringUp	foo	uint32(uint32)	ok	auto
 bu.Test_Rotate.rol32_and	Test_Rotate, BringUp	rol32_and	uint32(uint32,int32)	ok	auto
-bu.Test_Rotate.rol32_checked	Test_Rotate, BringUp	rol32_checked	uint32(uint32,int32)	nyi:checked	none:nyi
-bu.Test_Rotate.ror32_checked	Test_Rotate, BringUp	ror32_checked	uint32(uint32,int32)	nyi:checked	none:nyi
-bu.Test_Rotate.rol64_checked	Test_Rotate, BringUp	rol64_checked	uint64(uint64,int32)	nyi:checked	none:nyi
-bu.Test_Rotate.ror64_checked	Test_Rotate, BringUp	ror64_checked	uint64(uint64,int32)	nyi:checked	none:nyi
+bu.Test_Rotate.rol32_checked	Test_Rotate, BringUp	rol32_checked	uint32(uint32,int32)	ok	range:0..2147483647
+bu.Test_Rotate.ror32_checked	Test_Rotate, BringUp	ror32_checked	uint32(uint32,int32)	ok	range:0..2147483647
+bu.Test_Rotate.rol64_checked	Test_Rotate, BringUp	rol64_checked	uint64(uint64,int32)	ok	range:0..2147483647
+bu.Test_Rotate.ror64_checked	Test_Rotate, BringUp	ror64_checked	uint64(uint64,int32)	ok	range:0..2147483647
 bu.Test_Rotate.CheckedRotation	Test_Rotate, BringUp	CheckedRotation	void(int32,bool,bool)	skip:ilc	none:skip
 bu.Test_Rotate.two_left_shifts	Test_Rotate, BringUp	two_left_shifts	uint32(uint32,int32)	ok	auto
 bu.Test_Rotate.not_rotation	Test_Rotate, BringUp	not_rotation	uint32(uint32)	ok	auto
 bu.Test_Rotate.rol32ushort	Test_Rotate, BringUp	rol32ushort	instance uint32(int32)	ok	none:instance
-bu.Test_Rotate.ctor	Test_Rotate, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.Test_Rotate.ctor	Test_Rotate, BringUp	.ctor	instance void()	ok	none:instance
 bu.Test_Rotate.ctor-2	Test_Rotate, BringUp	.ctor	instance void(uint64,uint32,uint16)	skip:overload	none:skip
-bu.Test_Rotate.TestEntryPoint	Test_Rotate, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.Test_Rotate.TestXor	Test_Rotate, BringUp	TestXor	void(int32)	nyi:call	none:nyi
-bu.Test_Shift.shl64	Test_Shift, BringUp	shl64	uint64(uint64,int32)	nyi:lshift	none:nyi
+bu.Test_Rotate.TestEntryPoint	Test_Rotate, BringUp	TestEntryPoint	int32()	ok	none:oracle
+bu.Test_Rotate.TestXor	Test_Rotate, BringUp	TestXor	void(int32)	ok	auto
+bu.Test_Shift.shl64	Test_Shift, BringUp	shl64	uint64(uint64,int32)	ok	auto
 bu.Test_Shift.shl64_32_inplace	Test_Shift, BringUp	shl64_32_inplace	uint64(uint64,uint64)	ok	auto
 bu.Test_Shift.shl64_33_inplace	Test_Shift, BringUp	shl64_33_inplace	uint64(uint64,uint64)	ok	auto
-bu.Test_Shift.shr64	Test_Shift, BringUp	shr64	uint64(uint64,int32)	nyi:lshift	none:nyi
+bu.Test_Shift.shr64	Test_Shift, BringUp	shr64	uint64(uint64,int32)	ok	auto
 bu.Test_Shift.shr64_32_inplace	Test_Shift, BringUp	shr64_32_inplace	uint64(uint64,uint64)	ok	auto
 bu.Test_Shift.shr1_32_add	Test_Shift, BringUp	shr1_32_add	uint64(uint64,uint64)	ok	auto
-bu.Test_Shift.TestEntryPoint	Test_Shift, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.Test_Shift.ctor	Test_Shift, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.Test_Shift.TestEntryPoint	Test_Shift, BringUp	TestEntryPoint	int32()	ok	auto
+bu.Test_Shift.ctor	Test_Shift, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_StaticCalls.Max	BringUpTest_StaticCalls, BringUp	Max	int32(int32,int32)	ok	auto
 bu.BringUpTest_StaticCalls.IsLessThan	BringUpTest_StaticCalls, BringUp	IsLessThan	bool(int32,int32)	ok	auto
-bu.BringUpTest_StaticCalls.IsEqual	BringUpTest_StaticCalls, BringUp	IsEqual	bool(int32,int32)	nyi:call	none:nyi
+bu.BringUpTest_StaticCalls.IsEqual	BringUpTest_StaticCalls, BringUp	IsEqual	bool(int32,int32)	ok	auto
 bu.BringUpTest_StaticCalls.IsEqual-2	BringUpTest_StaticCalls, BringUp	IsEqual	bool(float32,float32)	skip:overload	none:skip
 bu.BringUpTest_StaticCalls.IsEqual-3	BringUpTest_StaticCalls, BringUp	IsEqual	bool(float64,float64)	skip:overload	none:skip
 bu.BringUpTest_StaticCalls.Sum	BringUpTest_StaticCalls, BringUp	Sum	int32(int32,int32,int32,int32)	ok	auto
@@ -613,109 +608,109 @@ bu.BringUpTest_StaticCalls.Sum-4	BringUpTest_StaticCalls, BringUp	Sum	int32(int3
 bu.BringUpTest_StaticCalls.Sum-5	BringUpTest_StaticCalls, BringUp	Sum	int32(int32,int32,int32,int32,int32,int32)	skip:overload	none:skip
 bu.BringUpTest_StaticCalls.Sum-6	BringUpTest_StaticCalls, BringUp	Sum	float32(float32,float32,float32,float32,float32,float32)	skip:overload	none:skip
 bu.BringUpTest_StaticCalls.Sum-7	BringUpTest_StaticCalls, BringUp	Sum	float64(float64,float64,float64,float64,float64,float64)	skip:overload	none:skip
-bu.BringUpTest_StaticCalls.StaticCalls	BringUpTest_StaticCalls, BringUp	StaticCalls	int32()	nyi:call	none:nyi
-bu.BringUpTest_StaticCalls.TestEntryPoint	BringUpTest_StaticCalls, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_StaticCalls.ctor	BringUpTest_StaticCalls, BringUp	.ctor	instance void()	nyi:call	none:nyi
-bu.StaticValueField.Init	StaticValueField, BringUp	Init	void()	nyi:static	none:nyi
-bu.StaticValueField.TestEntryPoint	StaticValueField, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.StaticValueField.ctor	StaticValueField, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_StaticCalls.StaticCalls	BringUpTest_StaticCalls, BringUp	StaticCalls	int32()	ok	auto
+bu.BringUpTest_StaticCalls.TestEntryPoint	BringUpTest_StaticCalls, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_StaticCalls.ctor	BringUpTest_StaticCalls, BringUp	.ctor	instance void()	ok	none:instance
+bu.StaticValueField.Init	StaticValueField, BringUp	Init	void()	ok	auto
+bu.StaticValueField.TestEntryPoint	StaticValueField, BringUp	TestEntryPoint	int32()	ok	auto
+bu.StaticValueField.ctor	StaticValueField, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_StructFldAddr.StructFldAddr	BringUpTest_StructFldAddr, BringUp	StructFldAddr	int32(valuetype RationalPolynomial)	ok	none:valuetype
-bu.BringUpTest_StructFldAddr.TestEntryPoint	BringUpTest_StructFldAddr, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_StructFldAddr.ctor	BringUpTest_StructFldAddr, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_StructFldAddr.TestEntryPoint	BringUpTest_StructFldAddr, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_StructFldAddr.ctor	BringUpTest_StructFldAddr, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_StructReturn.returnMyStructInt1	BringUpTest_StructReturn, BringUp	returnMyStructInt1	valuetype MyStructInt1(int32)	ok	none:valuetype
 bu.BringUpTest_StructReturn.returnMyStructInt2	BringUpTest_StructReturn, BringUp	returnMyStructInt2	valuetype MyStructInt2(int32)	ok	none:valuetype
 bu.BringUpTest_StructReturn.returnMyStructInt4	BringUpTest_StructReturn, BringUp	returnMyStructInt4	valuetype MyStructInt4(int32)	ok	none:valuetype
 bu.BringUpTest_StructReturn.returnMyStructLong1	BringUpTest_StructReturn, BringUp	returnMyStructLong1	valuetype MyStructLong1(int64)	ok	none:valuetype
 bu.BringUpTest_StructReturn.returnMyStructLong2	BringUpTest_StructReturn, BringUp	returnMyStructLong2	valuetype MyStructLong2(int64)	ok	none:valuetype
-bu.BringUpTest_StructReturn.returnMyStructLong4	BringUpTest_StructReturn, BringUp	returnMyStructLong4	valuetype MyStructLong4(int64)	nyi:helper/ok	none:valuetype
+bu.BringUpTest_StructReturn.returnMyStructLong4	BringUpTest_StructReturn, BringUp	returnMyStructLong4	valuetype MyStructLong4(int64)	ok	none:valuetype
 bu.BringUpTest_StructReturn.returnMyStructFloat1	BringUpTest_StructReturn, BringUp	returnMyStructFloat1	valuetype MyStructFloat1(float32)	ok	none:valuetype
 bu.BringUpTest_StructReturn.returnMyStructFloat2	BringUpTest_StructReturn, BringUp	returnMyStructFloat2	valuetype MyStructFloat2(float32)	ok	none:valuetype
 bu.BringUpTest_StructReturn.returnMyStructFloat3	BringUpTest_StructReturn, BringUp	returnMyStructFloat3	valuetype MyStructFloat3(float32)	ok	none:valuetype
 bu.BringUpTest_StructReturn.returnMyStructFloat4	BringUpTest_StructReturn, BringUp	returnMyStructFloat4	valuetype MyStructFloat4(float32)	ok	none:valuetype
-bu.BringUpTest_StructReturn.returnMyStructFloat5	BringUpTest_StructReturn, BringUp	returnMyStructFloat5	valuetype MyStructFloat5(float32)	nyi:helper/ok	none:valuetype
-bu.BringUpTest_StructReturn.returnMyStructFloat8	BringUpTest_StructReturn, BringUp	returnMyStructFloat8	valuetype MyStructFloat8(float32)	nyi:helper/ok	none:valuetype
+bu.BringUpTest_StructReturn.returnMyStructFloat5	BringUpTest_StructReturn, BringUp	returnMyStructFloat5	valuetype MyStructFloat5(float32)	ok	none:valuetype
+bu.BringUpTest_StructReturn.returnMyStructFloat8	BringUpTest_StructReturn, BringUp	returnMyStructFloat8	valuetype MyStructFloat8(float32)	ok	none:valuetype
 bu.BringUpTest_StructReturn.returnMyStructDouble1	BringUpTest_StructReturn, BringUp	returnMyStructDouble1	valuetype MyStructDouble1(float64)	ok	none:valuetype
 bu.BringUpTest_StructReturn.returnMyStructDouble2	BringUpTest_StructReturn, BringUp	returnMyStructDouble2	valuetype MyStructDouble2(float64)	ok	none:valuetype
 bu.BringUpTest_StructReturn.returnMyStructDouble3	BringUpTest_StructReturn, BringUp	returnMyStructDouble3	valuetype MyStructDouble3(float64)	ok	none:valuetype
 bu.BringUpTest_StructReturn.returnMyStructDouble4	BringUpTest_StructReturn, BringUp	returnMyStructDouble4	valuetype MyStructDouble4(float64)	ok	none:valuetype
-bu.BringUpTest_StructReturn.returnMyStructDouble5	BringUpTest_StructReturn, BringUp	returnMyStructDouble5	valuetype MyStructDouble5(float64)	nyi:helper/ok	none:valuetype
-bu.BringUpTest_StructReturn.returnMyStructDouble8	BringUpTest_StructReturn, BringUp	returnMyStructDouble8	valuetype MyStructDouble8(float64)	nyi:helper/ok	none:valuetype
-bu.BringUpTest_StructReturn.TestEntryPoint	BringUpTest_StructReturn, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_StructReturn.ctor	BringUpTest_StructReturn, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_StructReturn.returnMyStructDouble5	BringUpTest_StructReturn, BringUp	returnMyStructDouble5	valuetype MyStructDouble5(float64)	ok	none:valuetype
+bu.BringUpTest_StructReturn.returnMyStructDouble8	BringUpTest_StructReturn, BringUp	returnMyStructDouble8	valuetype MyStructDouble8(float64)	ok	none:valuetype
+bu.BringUpTest_StructReturn.TestEntryPoint	BringUpTest_StructReturn, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_StructReturn.ctor	BringUpTest_StructReturn, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_Sub1.Sub1	BringUpTest_Sub1, BringUp	Sub1	int32(int32)	ok	auto
-bu.BringUpTest_Sub1.TestEntryPoint	BringUpTest_Sub1, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_Sub1.ctor	BringUpTest_Sub1, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_Sub1.TestEntryPoint	BringUpTest_Sub1, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_Sub1.ctor	BringUpTest_Sub1, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_Swap.Swap	BringUpTest_Swap, BringUp	Swap	void(ref int32,ref int32)	ok	auto
-bu.BringUpTest_Swap.TestEntryPoint	BringUpTest_Swap, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_Swap.ctor	BringUpTest_Swap, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.BringUpTest_Swap.TestEntryPoint	BringUpTest_Swap, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_Swap.ctor	BringUpTest_Swap, BringUp	.ctor	instance void()	ok	none:instance
 bu.SwitchTest.TestEntryPoint	SwitchTest, BringUp	TestEntryPoint	int32()	ok	auto
-bu.SwitchTest.ctor	SwitchTest, BringUp	.ctor	instance void()	nyi:call	none:nyi
-bu.UDivConst.U4_Div_0	UDivConst, BringUp	U4_Div_0	uint32(uint32)	nyi:div	none:nyi
-bu.UDivConst.U4_Div_1	UDivConst, BringUp	U4_Div_1	uint32(uint32)	nyi:div/ok	auto
-bu.UDivConst.U4_Div_3	UDivConst, BringUp	U4_Div_3	uint32(uint32)	nyi:div	none:nyi
-bu.UDivConst.U4_Div_5	UDivConst, BringUp	U4_Div_5	uint32(uint32)	nyi:div	none:nyi
-bu.UDivConst.U4_Div_7	UDivConst, BringUp	U4_Div_7	uint32(uint32)	nyi:div	none:nyi
-bu.UDivConst.U4_DivPow2_16	UDivConst, BringUp	U4_DivPow2_16	uint32(uint32)	nyi:div	none:nyi
-bu.UDivConst.U4_DivPow2_I4Min	UDivConst, BringUp	U4_DivPow2_I4Min	uint32(uint32)	nyi:div	none:nyi
-bu.UDivConst.U8_Div_0	UDivConst, BringUp	U8_Div_0	uint64(uint64)	nyi:div	none:nyi
-bu.UDivConst.U8_Div_1	UDivConst, BringUp	U8_Div_1	uint64(uint64)	nyi:div	none:nyi
-bu.UDivConst.U8_Div_3	UDivConst, BringUp	U8_Div_3	uint64(uint64)	nyi:div	none:nyi
-bu.UDivConst.U8_Div_5	UDivConst, BringUp	U8_Div_5	uint64(uint64)	nyi:div	none:nyi
-bu.UDivConst.U8_Div_7	UDivConst, BringUp	U8_Div_7	uint64(uint64)	nyi:div	none:nyi
-bu.UDivConst.U8_DivUncontained_I8Max	UDivConst, BringUp	U8_DivUncontained_I8Max	uint64(uint64)	nyi:div	none:nyi
-bu.UDivConst.U8_DivPow2_2	UDivConst, BringUp	U8_DivPow2_2	uint64(uint64)	nyi:div	none:nyi
-bu.UDivConst.U8_DivUncontainedPow2_1Shl32	UDivConst, BringUp	U8_DivUncontainedPow2_1Shl32	uint64(uint64)	nyi:div	none:nyi
-bu.UDivProgram.TestEntryPoint	UDivProgram, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.UModConst.U4_Mod_0	UModConst, BringUp	U4_Mod_0	uint32(uint32)	nyi:rem	none:nyi
-bu.UModConst.U4_Mod_1	UModConst, BringUp	U4_Mod_1	uint32(uint32)	nyi:rem/ok	auto
-bu.UModConst.U4_Mod_3	UModConst, BringUp	U4_Mod_3	uint32(uint32)	nyi:rem	none:nyi
-bu.UModConst.U4_Mod_5	UModConst, BringUp	U4_Mod_5	uint32(uint32)	nyi:rem	none:nyi
-bu.UModConst.U4_Mod_7	UModConst, BringUp	U4_Mod_7	uint32(uint32)	nyi:rem	none:nyi
-bu.UModConst.U4_ModPow2_16	UModConst, BringUp	U4_ModPow2_16	uint32(uint32)	nyi:rem	none:nyi
-bu.UModConst.U4_ModPow2_0x80000000	UModConst, BringUp	U4_ModPow2_0x80000000	uint32(uint32)	nyi:rem	none:nyi
-bu.UModConst.U8_Mod_0	UModConst, BringUp	U8_Mod_0	uint64(uint64)	nyi:rem	none:nyi
-bu.UModConst.U8_Mod_1	UModConst, BringUp	U8_Mod_1	uint64(uint64)	nyi:rem/ok	auto
-bu.UModConst.U8_Mod_3	UModConst, BringUp	U8_Mod_3	uint64(uint64)	nyi:rem	none:nyi
-bu.UModConst.U8_Mod_5	UModConst, BringUp	U8_Mod_5	uint64(uint64)	nyi:rem	none:nyi
-bu.UModConst.U8_Mod_7	UModConst, BringUp	U8_Mod_7	uint64(uint64)	nyi:rem	none:nyi
-bu.UModConst.U8_ModUncontained_I8Max	UModConst, BringUp	U8_ModUncontained_I8Max	uint64(uint64)	nyi:rem	none:nyi
-bu.UModConst.U8_ModPow2_8	UModConst, BringUp	U8_ModPow2_8	uint64(uint64)	nyi:rem	none:nyi
-bu.UModConst.U8_ModUncontainedPow2_1Shl32	UModConst, BringUp	U8_ModUncontainedPow2_1Shl32	uint64(uint64)	nyi:rem	none:nyi
-bu.UModProgram.TestEntryPoint	UModProgram, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_Unbox.Unbox	BringUpTest_Unbox, BringUp	Unbox	int32(class System.Object)	nyi:object	none:nyi
-bu.BringUpTest_Unbox.TestEntryPoint	BringUpTest_Unbox, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_Unbox.ctor	BringUpTest_Unbox, BringUp	.ctor	instance void()	nyi:call	none:nyi
+bu.SwitchTest.ctor	SwitchTest, BringUp	.ctor	instance void()	ok	none:instance
+bu.UDivConst.U4_Div_0	UDivConst, BringUp	U4_Div_0	uint32(uint32)	ok	none:throws
+bu.UDivConst.U4_Div_1	UDivConst, BringUp	U4_Div_1	uint32(uint32)	ok	auto
+bu.UDivConst.U4_Div_3	UDivConst, BringUp	U4_Div_3	uint32(uint32)	ok	auto
+bu.UDivConst.U4_Div_5	UDivConst, BringUp	U4_Div_5	uint32(uint32)	ok	auto
+bu.UDivConst.U4_Div_7	UDivConst, BringUp	U4_Div_7	uint32(uint32)	ok	auto
+bu.UDivConst.U4_DivPow2_16	UDivConst, BringUp	U4_DivPow2_16	uint32(uint32)	ok	auto
+bu.UDivConst.U4_DivPow2_I4Min	UDivConst, BringUp	U4_DivPow2_I4Min	uint32(uint32)	ok	auto
+bu.UDivConst.U8_Div_0	UDivConst, BringUp	U8_Div_0	uint64(uint64)	ok	none:throws
+bu.UDivConst.U8_Div_1	UDivConst, BringUp	U8_Div_1	uint64(uint64)	ok	auto
+bu.UDivConst.U8_Div_3	UDivConst, BringUp	U8_Div_3	uint64(uint64)	ok	auto
+bu.UDivConst.U8_Div_5	UDivConst, BringUp	U8_Div_5	uint64(uint64)	ok	auto
+bu.UDivConst.U8_Div_7	UDivConst, BringUp	U8_Div_7	uint64(uint64)	ok	auto
+bu.UDivConst.U8_DivUncontained_I8Max	UDivConst, BringUp	U8_DivUncontained_I8Max	uint64(uint64)	ok	auto
+bu.UDivConst.U8_DivPow2_2	UDivConst, BringUp	U8_DivPow2_2	uint64(uint64)	ok	auto
+bu.UDivConst.U8_DivUncontainedPow2_1Shl32	UDivConst, BringUp	U8_DivUncontainedPow2_1Shl32	uint64(uint64)	ok	auto
+bu.UDivProgram.TestEntryPoint	UDivProgram, BringUp	TestEntryPoint	int32()	ok	auto
+bu.UModConst.U4_Mod_0	UModConst, BringUp	U4_Mod_0	uint32(uint32)	ok	none:throws
+bu.UModConst.U4_Mod_1	UModConst, BringUp	U4_Mod_1	uint32(uint32)	ok	auto
+bu.UModConst.U4_Mod_3	UModConst, BringUp	U4_Mod_3	uint32(uint32)	ok	auto
+bu.UModConst.U4_Mod_5	UModConst, BringUp	U4_Mod_5	uint32(uint32)	ok	auto
+bu.UModConst.U4_Mod_7	UModConst, BringUp	U4_Mod_7	uint32(uint32)	ok	auto
+bu.UModConst.U4_ModPow2_16	UModConst, BringUp	U4_ModPow2_16	uint32(uint32)	ok	auto
+bu.UModConst.U4_ModPow2_0x80000000	UModConst, BringUp	U4_ModPow2_0x80000000	uint32(uint32)	ok	auto
+bu.UModConst.U8_Mod_0	UModConst, BringUp	U8_Mod_0	uint64(uint64)	ok	none:throws
+bu.UModConst.U8_Mod_1	UModConst, BringUp	U8_Mod_1	uint64(uint64)	ok	auto
+bu.UModConst.U8_Mod_3	UModConst, BringUp	U8_Mod_3	uint64(uint64)	ok	auto
+bu.UModConst.U8_Mod_5	UModConst, BringUp	U8_Mod_5	uint64(uint64)	ok	auto
+bu.UModConst.U8_Mod_7	UModConst, BringUp	U8_Mod_7	uint64(uint64)	ok	auto
+bu.UModConst.U8_ModUncontained_I8Max	UModConst, BringUp	U8_ModUncontained_I8Max	uint64(uint64)	ok	auto
+bu.UModConst.U8_ModPow2_8	UModConst, BringUp	U8_ModPow2_8	uint64(uint64)	ok	auto
+bu.UModConst.U8_ModUncontainedPow2_1Shl32	UModConst, BringUp	U8_ModUncontainedPow2_1Shl32	uint64(uint64)	ok	auto
+bu.UModProgram.TestEntryPoint	UModProgram, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_Unbox.Unbox	BringUpTest_Unbox, BringUp	Unbox	int32(class System.Object)	ok	none:class
+bu.BringUpTest_Unbox.TestEntryPoint	BringUpTest_Unbox, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_Unbox.ctor	BringUpTest_Unbox, BringUp	.ctor	instance void()	ok	none:instance
 bu.BringUpTest_Xor1.Xor1	BringUpTest_Xor1, BringUp	Xor1	int32(int32)	ok	auto
-bu.BringUpTest_Xor1.TestEntryPoint	BringUpTest_Xor1, BringUp	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.BringUpTest_Xor1.ctor	BringUpTest_Xor1, BringUp	.ctor	instance void()	nyi:call	none:nyi
-bu.BringUpTest_ArrayObj.Dummy.ctor	BringUpTest_ArrayObj+Dummy, BringUp	.ctor	instance void(int32)	nyi:call	none:nyi
-bu.Test_Rotate.<>c__DisplayClass47_0.ctor	Test_Rotate+<>c__DisplayClass47_0, BringUp	.ctor	instance void()	nyi:call	none:nyi
-bu.Test_Rotate.<>c__DisplayClass47_0.<CheckedRotation>b__0	Test_Rotate+<>c__DisplayClass47_0, BringUp	<CheckedRotation>b__0	instance void()	nyi:call	none:nyi
-bu.Test_Rotate.<>c__DisplayClass47_0.<CheckedRotation>b__1	Test_Rotate+<>c__DisplayClass47_0, BringUp	<CheckedRotation>b__1	instance void()	nyi:call	none:nyi
-bu.Test_Rotate.<>c__DisplayClass47_0.<CheckedRotation>b__2	Test_Rotate+<>c__DisplayClass47_0, BringUp	<CheckedRotation>b__2	instance void()	nyi:call	none:nyi
-bu.Test_Rotate.<>c__DisplayClass47_0.<CheckedRotation>b__3	Test_Rotate+<>c__DisplayClass47_0, BringUp	<CheckedRotation>b__3	instance void()	nyi:call	none:nyi
+bu.BringUpTest_Xor1.TestEntryPoint	BringUpTest_Xor1, BringUp	TestEntryPoint	int32()	ok	auto
+bu.BringUpTest_Xor1.ctor	BringUpTest_Xor1, BringUp	.ctor	instance void()	ok	none:instance
+bu.BringUpTest_ArrayObj.Dummy.ctor	BringUpTest_ArrayObj+Dummy, BringUp	.ctor	instance void(int32)	ok	none:instance
+bu.Test_Rotate.<>c__DisplayClass47_0.ctor	Test_Rotate+<>c__DisplayClass47_0, BringUp	.ctor	instance void()	ok	none:instance
+bu.Test_Rotate.<>c__DisplayClass47_0.<CheckedRotation>b__0	Test_Rotate+<>c__DisplayClass47_0, BringUp	<CheckedRotation>b__0	instance void()	ok	none:instance
+bu.Test_Rotate.<>c__DisplayClass47_0.<CheckedRotation>b__1	Test_Rotate+<>c__DisplayClass47_0, BringUp	<CheckedRotation>b__1	instance void()	ok	none:instance
+bu.Test_Rotate.<>c__DisplayClass47_0.<CheckedRotation>b__2	Test_Rotate+<>c__DisplayClass47_0, BringUp	<CheckedRotation>b__2	instance void()	ok	none:instance
+bu.Test_Rotate.<>c__DisplayClass47_0.<CheckedRotation>b__3	Test_Rotate+<>c__DisplayClass47_0, BringUp	<CheckedRotation>b__3	instance void()	ok	none:instance
 bu.mul1.vc.ctor	vc, BringUp.mul1	.ctor	instance void(int32,int32,int32)	ok	none:instance
-bu.mul1.child.TestEntryPoint	child, BringUp.mul1	TestEntryPoint	int32()	nyi:call	none:nyi
+bu.mul1.child.TestEntryPoint	child, BringUp.mul1	TestEntryPoint	int32()	ok	auto
 bu.mul1.child.mul1	child, BringUp.mul1	mul1	int32(int32,int32)	ok	auto
-bu.mul1.child.ctor	child, BringUp.mul1	.ctor	instance void()	nyi:call	none:nyi
+bu.mul1.child.ctor	child, BringUp.mul1	.ctor	instance void()	ok	none:instance
 bu.mul2.vc.ctor	vc, BringUp.mul2	.ctor	instance void(int32,int32,int32)	ok	none:instance
-bu.mul2.child.TestEntryPoint	child, BringUp.mul2	TestEntryPoint	int32()	nyi:call	none:nyi
+bu.mul2.child.TestEntryPoint	child, BringUp.mul2	TestEntryPoint	int32()	ok	auto
 bu.mul2.child.mul2	child, BringUp.mul2	mul2	int32(int32)	ok	auto
-bu.mul2.child.ctor	child, BringUp.mul2	.ctor	instance void()	nyi:call	none:nyi
+bu.mul2.child.ctor	child, BringUp.mul2	.ctor	instance void()	ok	none:instance
 bu.mul3.vc.ctor	vc, BringUp.mul3	.ctor	instance void(int32,int32,int32)	ok	none:instance
-bu.mul3.child.TestEntryPoint	child, BringUp.mul3	TestEntryPoint	int32()	nyi:call	none:nyi
+bu.mul3.child.TestEntryPoint	child, BringUp.mul3	TestEntryPoint	int32()	ok	auto
 bu.mul3.child.mul3	child, BringUp.mul3	mul3	int32(int32)	ok	auto
-bu.mul3.child.ctor	child, BringUp.mul3	.ctor	instance void()	nyi:call	none:nyi
+bu.mul3.child.ctor	child, BringUp.mul3	.ctor	instance void()	ok	none:instance
 bu.mul4.vc.ctor	vc, BringUp.mul4	.ctor	instance void(int32,int32,int32)	ok	none:instance
-bu.mul4.child.TestEntryPoint	child, BringUp.mul4	TestEntryPoint	int32()	nyi:call	none:nyi
+bu.mul4.child.TestEntryPoint	child, BringUp.mul4	TestEntryPoint	int32()	ok	auto
 bu.mul4.child.mul4	child, BringUp.mul4	mul4	int32(ref int32)	ok	auto
-bu.mul4.child.ctor	child, BringUp.mul4	.ctor	instance void()	nyi:call	none:nyi
-bu.ObjAlloc.Point.ctor	Point, BringUp.ObjAlloc	.ctor	instance void(int32,int32)	nyi:call	none:nyi
+bu.mul4.child.ctor	child, BringUp.mul4	.ctor	instance void()	ok	none:instance
+bu.ObjAlloc.Point.ctor	Point, BringUp.ObjAlloc	.ctor	instance void(int32,int32)	ok	none:instance
 bu.ObjAlloc.Point.IsOrigin	Point, BringUp.ObjAlloc	IsOrigin	instance bool()	ok	none:instance
 bu.ObjAlloc.Point.DistanceSquared	Point, BringUp.ObjAlloc	DistanceSquared	instance int32(class Point)	ok	none:instance
-bu.ObjAlloc.BringUpTest_ObjAlloc.ObjAlloc	BringUpTest_ObjAlloc, BringUp.ObjAlloc	ObjAlloc	class Point()	nyi:call	none:nyi
-bu.ObjAlloc.BringUpTest_ObjAlloc.TestEntryPoint	BringUpTest_ObjAlloc, BringUp.ObjAlloc	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.ObjAlloc.BringUpTest_ObjAlloc.ctor	BringUpTest_ObjAlloc, BringUp.ObjAlloc	.ctor	instance void()	nyi:call	none:nyi
+bu.ObjAlloc.BringUpTest_ObjAlloc.ObjAlloc	BringUpTest_ObjAlloc, BringUp.ObjAlloc	ObjAlloc	class Point()	ok	none:class
+bu.ObjAlloc.BringUpTest_ObjAlloc.TestEntryPoint	BringUpTest_ObjAlloc, BringUp.ObjAlloc	TestEntryPoint	int32()	ok	auto
+bu.ObjAlloc.BringUpTest_ObjAlloc.ctor	BringUpTest_ObjAlloc, BringUp.ObjAlloc	.ctor	instance void()	ok	none:instance
 bu.OpMembersOfStructLocal.Point.ctor	Point, BringUp.OpMembersOfStructLocal	.ctor	instance void(int32,int32,int32)	ok	none:instance
 bu.OpMembersOfStructLocal.Point.get_X	Point, BringUp.OpMembersOfStructLocal	get_X	instance int32()	ok	none:instance
 bu.OpMembersOfStructLocal.Point.set_X	Point, BringUp.OpMembersOfStructLocal	set_X	instance void(int32)	ok	none:instance
@@ -731,7 +726,7 @@ bu.OpMembersOfStructLocal.PointFlt.get_Y	PointFlt, BringUp.OpMembersOfStructLoca
 bu.OpMembersOfStructLocal.PointFlt.set_Y	PointFlt, BringUp.OpMembersOfStructLocal	set_Y	instance void(float32)	ok	none:instance
 bu.OpMembersOfStructLocal.PointFlt.get_Z	PointFlt, BringUp.OpMembersOfStructLocal	get_Z	instance float32()	ok	none:instance
 bu.OpMembersOfStructLocal.PointFlt.set_Z	PointFlt, BringUp.OpMembersOfStructLocal	set_Z	instance void(float32)	ok	none:instance
-bu.OpMembersOfStructLocal.PointFlt.StructInstMethod	PointFlt, BringUp.OpMembersOfStructLocal	StructInstMethod	instance bool()	nyi:call/ok	none:instance
+bu.OpMembersOfStructLocal.PointFlt.StructInstMethod	PointFlt, BringUp.OpMembersOfStructLocal	StructInstMethod	instance bool()	ok	none:instance
 bu.OpMembersOfStructLocal.PointDbl.ctor	PointDbl, BringUp.OpMembersOfStructLocal	.ctor	instance void(float64,float64,float64)	ok	none:instance
 bu.OpMembersOfStructLocal.PointDbl.get_X	PointDbl, BringUp.OpMembersOfStructLocal	get_X	instance float64()	ok	none:instance
 bu.OpMembersOfStructLocal.PointDbl.set_X	PointDbl, BringUp.OpMembersOfStructLocal	set_X	instance void(float64)	ok	none:instance
@@ -739,18 +734,18 @@ bu.OpMembersOfStructLocal.PointDbl.get_Y	PointDbl, BringUp.OpMembersOfStructLoca
 bu.OpMembersOfStructLocal.PointDbl.set_Y	PointDbl, BringUp.OpMembersOfStructLocal	set_Y	instance void(float64)	ok	none:instance
 bu.OpMembersOfStructLocal.PointDbl.get_Z	PointDbl, BringUp.OpMembersOfStructLocal	get_Z	instance float64()	ok	none:instance
 bu.OpMembersOfStructLocal.PointDbl.set_Z	PointDbl, BringUp.OpMembersOfStructLocal	set_Z	instance void(float64)	ok	none:instance
-bu.OpMembersOfStructLocal.PointDbl.StructInstMethod	PointDbl, BringUp.OpMembersOfStructLocal	StructInstMethod	instance bool()	nyi:call/ok	none:instance
-bu.OpMembersOfStructLocal.BringUpTest_OpMembersOfStructLocal.equals	BringUpTest_OpMembersOfStructLocal, BringUp.OpMembersOfStructLocal	equals	bool(float32,float32)	nyi:call/ok	auto
+bu.OpMembersOfStructLocal.PointDbl.StructInstMethod	PointDbl, BringUp.OpMembersOfStructLocal	StructInstMethod	instance bool()	ok	none:instance
+bu.OpMembersOfStructLocal.BringUpTest_OpMembersOfStructLocal.equals	BringUpTest_OpMembersOfStructLocal, BringUp.OpMembersOfStructLocal	equals	bool(float32,float32)	ok	auto
 bu.OpMembersOfStructLocal.BringUpTest_OpMembersOfStructLocal.equals-2	BringUpTest_OpMembersOfStructLocal, BringUp.OpMembersOfStructLocal	equals	bool(float64,float64)	skip:overload	none:skip
-bu.OpMembersOfStructLocal.BringUpTest_OpMembersOfStructLocal.OpMembersOfStructLocal	BringUpTest_OpMembersOfStructLocal, BringUp.OpMembersOfStructLocal	OpMembersOfStructLocal	int32()	nyi:call	none:nyi
-bu.OpMembersOfStructLocal.BringUpTest_OpMembersOfStructLocal.TestEntryPoint	BringUpTest_OpMembersOfStructLocal, BringUp.OpMembersOfStructLocal	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.OpMembersOfStructLocal.BringUpTest_OpMembersOfStructLocal.ctor	BringUpTest_OpMembersOfStructLocal, BringUp.OpMembersOfStructLocal	.ctor	instance void()	nyi:call	none:nyi
-bu.OrRef.child.TestEntryPoint	child, BringUp.OrRef	TestEntryPoint	int32()	nyi:call	none:nyi
+bu.OpMembersOfStructLocal.BringUpTest_OpMembersOfStructLocal.OpMembersOfStructLocal	BringUpTest_OpMembersOfStructLocal, BringUp.OpMembersOfStructLocal	OpMembersOfStructLocal	int32()	ok	auto
+bu.OpMembersOfStructLocal.BringUpTest_OpMembersOfStructLocal.TestEntryPoint	BringUpTest_OpMembersOfStructLocal, BringUp.OpMembersOfStructLocal	TestEntryPoint	int32()	ok	auto
+bu.OpMembersOfStructLocal.BringUpTest_OpMembersOfStructLocal.ctor	BringUpTest_OpMembersOfStructLocal, BringUp.OpMembersOfStructLocal	.ctor	instance void()	ok	none:instance
+bu.OrRef.child.TestEntryPoint	child, BringUp.OrRef	TestEntryPoint	int32()	ok	auto
 bu.OrRef.child.OrRef	child, BringUp.OrRef	OrRef	int32(int32,ref int32)	ok	auto
-bu.OrRef.child.ctor	child, BringUp.OrRef	.ctor	instance void()	nyi:call	none:nyi
-bu.rem1.child.TestEntryPoint	child, BringUp.rem1	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.rem1.child.rem1	child, BringUp.rem1	rem1	int32(int32,int32)	nyi:rem	none:nyi
-bu.rem1.child.ctor	child, BringUp.rem1	.ctor	instance void()	nyi:call	none:nyi
+bu.OrRef.child.ctor	child, BringUp.OrRef	.ctor	instance void()	ok	none:instance
+bu.rem1.child.TestEntryPoint	child, BringUp.rem1	TestEntryPoint	int32()	ok	auto
+bu.rem1.child.rem1	child, BringUp.rem1	rem1	int32(int32,int32)	ok	range:1..2147483647
+bu.rem1.child.ctor	child, BringUp.rem1	.ctor	instance void()	ok	none:instance
 bu.struct16args.Point.ctor	Point, BringUp.struct16args	.ctor	instance void(int32,int32,int32,int32)	ok	none:instance
 bu.struct16args.Point.get_W	Point, BringUp.struct16args	get_W	instance int32()	ok	none:instance
 bu.struct16args.Point.set_W	Point, BringUp.struct16args	set_W	instance void(int32)	ok	none:instance
@@ -761,17 +756,17 @@ bu.struct16args.Point.set_Y	Point, BringUp.struct16args	set_Y	instance void(int3
 bu.struct16args.Point.get_Z	Point, BringUp.struct16args	get_Z	instance int32()	ok	none:instance
 bu.struct16args.Point.set_Z	Point, BringUp.struct16args	set_Z	instance void(int32)	ok	none:instance
 bu.struct16args.Point.StructInstMethod	Point, BringUp.struct16args	StructInstMethod	instance bool()	ok	none:instance
-bu.struct16args.BringUpTest_struct16args.method_4S	BringUpTest_struct16args, BringUp.struct16args	method_4S	int32(valuetype Point,valuetype Point,valuetype Point,valuetype Point)	nyi:call	none:nyi
-bu.struct16args.BringUpTest_struct16args.method_4S4I	BringUpTest_struct16args, BringUp.struct16args	method_4S4I	int32(valuetype Point,valuetype Point,valuetype Point,valuetype Point,int32,int32,int32,int32)	nyi:call	none:nyi
-bu.struct16args.BringUpTest_struct16args.method_4I4S	BringUpTest_struct16args, BringUp.struct16args	method_4I4S	int32(int32,int32,int32,int32,valuetype Point,valuetype Point,valuetype Point,valuetype Point)	nyi:call	none:nyi
-bu.struct16args.BringUpTest_struct16args.method_1I4S	BringUpTest_struct16args, BringUp.struct16args	method_1I4S	int32(int32,valuetype Point,valuetype Point,valuetype Point,valuetype Point)	nyi:call	none:nyi
-bu.struct16args.BringUpTest_struct16args.method_2I4S	BringUpTest_struct16args, BringUp.struct16args	method_2I4S	int32(int32,int32,valuetype Point,valuetype Point,valuetype Point,valuetype Point)	nyi:call	none:nyi
-bu.struct16args.BringUpTest_struct16args.method_3I4S	BringUpTest_struct16args, BringUp.struct16args	method_3I4S	int32(int32,int32,int32,valuetype Point,valuetype Point,valuetype Point,valuetype Point)	nyi:call	none:nyi
-bu.struct16args.BringUpTest_struct16args.method_2I4S2D	BringUpTest_struct16args, BringUp.struct16args	method_2I4S2D	int32(int32,int32,valuetype Point,valuetype Point,valuetype Point,valuetype Point,float64,float64)	nyi:call	none:nyi
-bu.struct16args.BringUpTest_struct16args.method_2I2D4S	BringUpTest_struct16args, BringUp.struct16args	method_2I2D4S	int32(int32,int32,float64,float64,valuetype Point,valuetype Point,valuetype Point,valuetype Point)	nyi:call	none:nyi
-bu.struct16args.BringUpTest_struct16args.method_2I2D4S2D	BringUpTest_struct16args, BringUp.struct16args	method_2I2D4S2D	int32(int32,int32,float64,float64,valuetype Point,valuetype Point,valuetype Point,valuetype Point,float64,float64)	nyi:call	none:nyi
-bu.struct16args.BringUpTest_struct16args.TestEntryPoint	BringUpTest_struct16args, BringUp.struct16args	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.struct16args.BringUpTest_struct16args.ctor	BringUpTest_struct16args, BringUp.struct16args	.ctor	instance void()	nyi:call	none:nyi
+bu.struct16args.BringUpTest_struct16args.method_4S	BringUpTest_struct16args, BringUp.struct16args	method_4S	int32(valuetype Point,valuetype Point,valuetype Point,valuetype Point)	ok	none:valuetype
+bu.struct16args.BringUpTest_struct16args.method_4S4I	BringUpTest_struct16args, BringUp.struct16args	method_4S4I	int32(valuetype Point,valuetype Point,valuetype Point,valuetype Point,int32,int32,int32,int32)	ok	none:valuetype
+bu.struct16args.BringUpTest_struct16args.method_4I4S	BringUpTest_struct16args, BringUp.struct16args	method_4I4S	int32(int32,int32,int32,int32,valuetype Point,valuetype Point,valuetype Point,valuetype Point)	ok	none:valuetype
+bu.struct16args.BringUpTest_struct16args.method_1I4S	BringUpTest_struct16args, BringUp.struct16args	method_1I4S	int32(int32,valuetype Point,valuetype Point,valuetype Point,valuetype Point)	ok	none:valuetype
+bu.struct16args.BringUpTest_struct16args.method_2I4S	BringUpTest_struct16args, BringUp.struct16args	method_2I4S	int32(int32,int32,valuetype Point,valuetype Point,valuetype Point,valuetype Point)	ok	none:valuetype
+bu.struct16args.BringUpTest_struct16args.method_3I4S	BringUpTest_struct16args, BringUp.struct16args	method_3I4S	int32(int32,int32,int32,valuetype Point,valuetype Point,valuetype Point,valuetype Point)	ok	none:valuetype
+bu.struct16args.BringUpTest_struct16args.method_2I4S2D	BringUpTest_struct16args, BringUp.struct16args	method_2I4S2D	int32(int32,int32,valuetype Point,valuetype Point,valuetype Point,valuetype Point,float64,float64)	ok	none:valuetype
+bu.struct16args.BringUpTest_struct16args.method_2I2D4S	BringUpTest_struct16args, BringUp.struct16args	method_2I2D4S	int32(int32,int32,float64,float64,valuetype Point,valuetype Point,valuetype Point,valuetype Point)	ok	none:valuetype
+bu.struct16args.BringUpTest_struct16args.method_2I2D4S2D	BringUpTest_struct16args, BringUp.struct16args	method_2I2D4S2D	int32(int32,int32,float64,float64,valuetype Point,valuetype Point,valuetype Point,valuetype Point,float64,float64)	ok	none:valuetype
+bu.struct16args.BringUpTest_struct16args.TestEntryPoint	BringUpTest_struct16args, BringUp.struct16args	TestEntryPoint	int32()	ok	auto
+bu.struct16args.BringUpTest_struct16args.ctor	BringUpTest_struct16args, BringUp.struct16args	.ctor	instance void()	ok	none:instance
 bu.StructInstMethod.Point.ctor	Point, BringUp.StructInstMethod	.ctor	instance void(int32,int32,int32)	ok	none:instance
 bu.StructInstMethod.Point.get_X	Point, BringUp.StructInstMethod	get_X	instance int32()	ok	none:instance
 bu.StructInstMethod.Point.set_X	Point, BringUp.StructInstMethod	set_X	instance void(int32)	ok	none:instance
@@ -781,12 +776,12 @@ bu.StructInstMethod.Point.get_Z	Point, BringUp.StructInstMethod	get_Z	instance i
 bu.StructInstMethod.Point.set_Z	Point, BringUp.StructInstMethod	set_Z	instance void(int32)	ok	none:instance
 bu.StructInstMethod.Point.StructInstMethod	Point, BringUp.StructInstMethod	StructInstMethod	instance bool()	ok	none:instance
 bu.StructInstMethod.Point.StructInstMethod-2	Point, BringUp.StructInstMethod	StructInstMethod	instance int32(ref valuetype Point)	skip:overload	none:skip
-bu.StructInstMethod.BringUpTest_StructInstMethod.StructInstMethod	BringUpTest_StructInstMethod, BringUp.StructInstMethod	StructInstMethod	int32(ref valuetype Point)	nyi:call	none:nyi
-bu.StructInstMethod.BringUpTest_StructInstMethod.TestEntryPoint	BringUpTest_StructInstMethod, BringUp.StructInstMethod	TestEntryPoint	int32()	nyi:call	none:nyi
-bu.StructInstMethod.BringUpTest_StructInstMethod.ctor	BringUpTest_StructInstMethod, BringUp.StructInstMethod	.ctor	instance void()	nyi:call	none:nyi
-bu.SubRef.child.TestEntryPoint	child, BringUp.SubRef	TestEntryPoint	int32()	nyi:call	none:nyi
+bu.StructInstMethod.BringUpTest_StructInstMethod.StructInstMethod	BringUpTest_StructInstMethod, BringUp.StructInstMethod	StructInstMethod	int32(ref valuetype Point)	ok	auto
+bu.StructInstMethod.BringUpTest_StructInstMethod.TestEntryPoint	BringUpTest_StructInstMethod, BringUp.StructInstMethod	TestEntryPoint	int32()	ok	auto
+bu.StructInstMethod.BringUpTest_StructInstMethod.ctor	BringUpTest_StructInstMethod, BringUp.StructInstMethod	.ctor	instance void()	ok	none:instance
+bu.SubRef.child.TestEntryPoint	child, BringUp.SubRef	TestEntryPoint	int32()	ok	auto
 bu.SubRef.child.SubRef	child, BringUp.SubRef	SubRef	int32(int32,ref int32)	ok	auto
-bu.SubRef.child.ctor	child, BringUp.SubRef	.ctor	instance void()	nyi:call	none:nyi
-bu.XorRef.child.TestEntryPoint	child, BringUp.XorRef	TestEntryPoint	int32()	nyi:call	none:nyi
+bu.SubRef.child.ctor	child, BringUp.SubRef	.ctor	instance void()	ok	none:instance
+bu.XorRef.child.TestEntryPoint	child, BringUp.XorRef	TestEntryPoint	int32()	ok	auto
 bu.XorRef.child.XorRef	child, BringUp.XorRef	XorRef	int32(int32,ref int32)	ok	auto
-bu.XorRef.child.ctor	child, BringUp.XorRef	.ctor	instance void()	nyi:call	none:nyi
+bu.XorRef.child.ctor	child, BringUp.XorRef	.ctor	instance void()	ok	none:instance

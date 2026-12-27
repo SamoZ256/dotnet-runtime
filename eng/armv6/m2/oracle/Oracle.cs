@@ -1,13 +1,13 @@
 // Runs the M2 corpus methods on the host runtime to produce the expected results of the
-// execution harness, and lists the methods of the corpus with the IL features that decide
-// whether the ARMv6 JIT can compile them in M2.
+// execution harness, and lists the methods of the corpus with the IL features that the ARMv6
+// JIT of M2 could not compile.
 //
 //   Oracle list ASSEMBLY...
 //       One JSON object per line for each method declared in ASSEMBLY. 'visible' methods can be
 //       called from another assembly: they, their types and their parameter types are public.
 //   Oracle run MANIFEST CORPUS_DIR OUTPUT [SEED]
-//       Runs every row of MANIFEST that compiles at some optimization level ('ok',
-//       'ok:...' or 'nyi:.../ok') and whose vectors are not 'none:...' on its input
+//       Runs every row of MANIFEST that compiles at some optimization level ('ok' or
+//       'nyi:.../ok') and whose vectors are not 'none:...' on its input
 //       vectors and writes them with the results to OUTPUT (JSON). Values are the bit
 //       patterns of the managed values in hex: integers zero-extended to their width,
 //       floats as their IEEE encoding.
@@ -146,8 +146,7 @@ static class Oracle
         int errors = 0, methods = 0, vectors = 0;
         foreach (Row row in ReadManifest(manifestPath))
         {
-            bool compiles = row.Status == "ok" || row.Status.StartsWith("ok:", StringComparison.Ordinal) ||
-                            row.Status.EndsWith("/ok", StringComparison.Ordinal);
+            bool compiles = row.Status == "ok" || row.Status.EndsWith("/ok", StringComparison.Ordinal);
             if (!compiles || row.Vectors.StartsWith("none", StringComparison.Ordinal))
                 continue;
             int comma = row.Type.LastIndexOf(',');

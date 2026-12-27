@@ -13,9 +13,8 @@ oracle's vectors, and checks the driver's output against the oracle. Run through
 
 The rows to run at a level are those whose manifest status is 'ok' there and whose vectors are not
 'none:' (manifest.level_status), as in M2. 'all' adds the 'nyi' rows without parameters that return
-a value the oracle can compare, such as the BringUp test entry points, unless the oracle's method
-throws: on linux-arm every row compiles. Other 'nyi' rows have no reviewed vectors, and arbitrary
-ones can make a method recurse without end.
+a value the oracle can compare, unless the oracle's method throws: on linux-arm every row compiles.
+Other 'nyi' rows have no reviewed vectors, and arbitrary ones can make a method recurse without end.
 
 The driver calls each row's method on each vector and prints 'R ID VECTOR RESULT OUT...': the bit
 pattern of the result at its width ('-' for void) and, for each byref argument, its value after the
@@ -41,11 +40,6 @@ import manifest  # noqa: E402
 import vectors  # noqa: E402
 
 LEVELS = ("minopts", "fullopts")
-# 'nyi' rows that --rows all leaves out, because the oracle is no reference for them.
-UNRELIABLE = {
-    "bu.Test_Rotate.TestEntryPoint": "the test fails (-1) on the oracle's runtime, even alone in a process, and "
-                                     "passes (100) on linux-arm",
-}
 CS_TYPES = {"bool": "bool", "char": "char", "int8": "sbyte", "uint8": "byte", "int16": "short", "uint16": "ushort",
             "int32": "int", "uint32": "uint", "int64": "long", "uint64": "ulong", "float32": "float",
             "float64": "double"}
@@ -106,9 +100,7 @@ def level_rows(args):
     for row in manifest.read_manifest(args.manifest):
         if not selected(row, args.level, args.rows):
             continue
-        if row["id"] in UNRELIABLE and manifest.level_status(row["status"], args.level) != "ok":
-            skipped[row["id"]] = UNRELIABLE[row["id"]]
-        elif row["id"] in expected:
+        if row["id"] in expected:
             rows.append(row)
         else:
             skipped[row["id"]] = "the oracle: " + thrown.get(row["id"], "no results")
