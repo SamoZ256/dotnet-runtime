@@ -261,7 +261,10 @@ from the JIT.
 - `sysroot-armv6` and `sysroot-armv7` fetch the sysroots the execution harness runs with.
 - `linux-arm` builds the linux-arm ILC, NativeAOT SDK and framework (`build-runtime.sh armv7`,
   Release, which needs the armv7 sysroot) and copies them to `LINUX_ARM_BIN` when that names
-  another directory. CI keeps that directory between runs, keyed by the managed sources.
+  another directory. CI keeps that directory between runs, keyed by the managed sources and
+  `build-runtime.sh`. The build has no Source Link and maps source paths to `/_/`: ILC writes the
+  MVIDs and source paths of the framework into its objects, and with them two builds of the same
+  sources would only compile alike from the same commit and directory.
 - `corpus` builds the method corpus and the oracle into `/work/m2`.
 - `jit-zero-diff` (`scripts/jit-zero-diff.sh`) shows that the ARMv7 JIT generates the same
   code as at the upstream commit in `upstream-base`. It builds `clrjit_universal_arm_<host>`

@@ -247,14 +247,15 @@ jobs:
         run: eng/armv6/dev.sh image && eng/armv6/dev.sh info
 
       # The linux-arm ILC, NativeAOT SDK and framework that load the JITs under test change only
-      # with the managed code, so they are kept between runs.
+      # with the managed code and the way they are built, so they are kept between runs.
       - name: Key the linux-arm build
         id: linux-arm
         shell: bash
         run: |
           sources="$(git ls-files -s -- src eng global.json ':!src/coreclr/jit' ':!eng/armv6')"
           [ -n "$sources" ]
-          inputs="$(printf '%s\n' "$sources" "$(git ls-files -s -- eng/armv6/Dockerfile)" | sha256sum | cut -c1-16)"
+          build="$(git ls-files -s -- eng/armv6/Dockerfile eng/armv6/scripts/build-runtime.sh)"
+          inputs="$(printf '%s\n' "$sources" "$build" | sha256sum | cut -c1-16)"
           echo "key=m2-linux-arm-${{ matrix.arch }}-$inputs" >> "$GITHUB_OUTPUT"
           echo "path=$ARMV6_HOST_WORK/work/linux-arm-bin" >> "$GITHUB_OUTPUT"
 

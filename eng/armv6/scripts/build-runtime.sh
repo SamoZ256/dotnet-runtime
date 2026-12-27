@@ -15,7 +15,12 @@ case "$mode" in
   armv7)
     export ROOTFS_DIR="${ROOTFS_DIR:-$WORK/sysroots/armv7}"
     check_rootfs "$ROOTFS_DIR" armv7
-    cmd=(./build.sh clr.aot+libs -a arm --cross -rc "$config" -lc Release /p:RunAnalyzers=false)
+    # ILC writes the framework's MVIDs and source paths into its objects, and the names of
+    # file-local types hash their source paths. Without Source Link, which records the commit,
+    # and with mapped source paths, all of them depend only on the sources, so that the output
+    # of builds at two commits can be compared (aot-zero-diff.sh).
+    cmd=(./build.sh clr.aot+libs -a arm --cross -rc "$config" -lc Release /p:RunAnalyzers=false
+      /p:EnableSourceLink=false /p:DeterministicSourcePaths=true)
     ;;
   armv6)
     # Only the native runtime can be built for armv6 until the JIT and ILC emit A32 code.
