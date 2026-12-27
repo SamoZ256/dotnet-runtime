@@ -699,10 +699,24 @@ namespace ILCompiler.ObjectWriter
                 EabiAttributesBuilder attributesBuilder = new EabiAttributesBuilder(sectionWriter);
                 attributesBuilder.StartSection("aeabi");
                 attributesBuilder.WriteAttribute(Tag_conformance, "2.09");
-                attributesBuilder.WriteAttribute(Tag_CPU_name, "arm7tdmi");
-                attributesBuilder.WriteAttribute(Tag_CPU_arch, 2); // Arm v4T / Arm7TDMI
-                attributesBuilder.WriteAttribute(Tag_ARM_ISA_use, 1); // Yes
-                attributesBuilder.WriteAttribute(Tag_THUMB_ISA_use, 3); // Yes, determined by Tag_CPU_arch / Tag_CPU_arch_profile
+                if (_nodeFactory.Target.IsArmV6)
+                {
+                    // ARM1176JZF-S, and nothing above it: one input tagged ARMv6T2 or later makes
+                    // lld write MOVW/MOVT range extension thunks, which ARM1176 cannot run, and
+                    // GNU ld merges the attributes of its inputs into those of its output.
+                    attributesBuilder.WriteAttribute(Tag_CPU_name, "arm1176jzf-s");
+                    attributesBuilder.WriteAttribute(Tag_CPU_arch, 7); // Arm v6KZ
+                    attributesBuilder.WriteAttribute(Tag_ARM_ISA_use, 1); // Yes
+                    attributesBuilder.WriteAttribute(Tag_THUMB_ISA_use, 1); // Thumb-1
+                    attributesBuilder.WriteAttribute(Tag_FP_arch, 2); // VFPv2
+                }
+                else
+                {
+                    attributesBuilder.WriteAttribute(Tag_CPU_name, "arm7tdmi");
+                    attributesBuilder.WriteAttribute(Tag_CPU_arch, 2); // Arm v4T / Arm7TDMI
+                    attributesBuilder.WriteAttribute(Tag_ARM_ISA_use, 1); // Yes
+                    attributesBuilder.WriteAttribute(Tag_THUMB_ISA_use, 3); // Yes, determined by Tag_CPU_arch / Tag_CPU_arch_profile
+                }
                 attributesBuilder.WriteAttribute(Tag_ABI_PCS_R9_use, 0); // R9 is callee-saved register
                 attributesBuilder.WriteAttribute(Tag_ABI_PCS_RW_data, 1); // PC-relative
                 attributesBuilder.WriteAttribute(Tag_ABI_PCS_RO_data, 1); // PC-relative
@@ -842,7 +856,8 @@ namespace ILCompiler.ObjectWriter
                 StringTableIndex = strTabSectionIndex < SHN_LORESERVE ? (ushort)strTabSectionIndex : (ushort)SHN_XINDEX,
                 Flags = _machine switch
                 {
-                    EM_ARM => 0x05000000u, // For ARM32 claim conformance with the EABI specification
+                    // For ARM32 claim conformance with the EABI specification, and for ARMv6 the hard-float ABI (EF_ARM_ABI_FLOAT_HARD)
+                    EM_ARM => _nodeFactory.Target.IsArmV6 ? 0x05000400u : 0x05000000u,
                     EM_LOONGARCH => 0x43u, // For LoongArch ELF psABI specify the ABI version (1) and modifiers (64-bit GPRs, 64-bit FPRs)
                     EM_RISCV => 0x0005u, // EF_RISCV_RVC (RVC ABI) | EF_RISCV_FLOAT_ABI_DOUBLE (double precision floating-point ABI).
                     _ => 0u
