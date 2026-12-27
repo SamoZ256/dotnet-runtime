@@ -555,7 +555,7 @@ bool UnixNativeCodeManager::IsUnwindable(PTR_VOID pvAddress)
 #endif
 }
 
-#if defined(TARGET_ARM)
+#if defined(TARGET_ARM) && !defined(TARGET_ARMV6)
 
 // SUB<c> SP, SP, #<imm>
 // 1011 0000 1xxx xxxx
@@ -732,6 +732,12 @@ int UnixNativeCodeManager::IsInProlog(MethodInfo * pMethodInfo, PTR_VOID pvAddre
     }
 
     return savedFpLr && establishedFp ? 0 : 1;
+
+#elif defined(TARGET_ARMV6)
+
+    // A32 prologs are not recognized yet. Any instruction may be part of a prolog, so the
+    // callers neither unwind nor hijack the frame.
+    return 1;
 
 #elif defined(TARGET_ARM)
 
@@ -1098,6 +1104,11 @@ int UnixNativeCodeManager::TrailingEpilogueInstructionsCount(MethodInfo * pMetho
             }
         }
     }
+
+#elif defined(TARGET_ARMV6)
+
+    // A32 epilogs are not recognized yet.
+    return -1;
 
 #elif defined(TARGET_ARM)
 
