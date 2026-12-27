@@ -127,7 +127,8 @@ jobs:
           - job: armv6-native
             steps: >-
               doctor sysroot-armv6 build-armv6-release build-armv6-checked isa-gate link-closure
-              build-hygiene helpers-armv6 libs-armv6 thumb-coupled-inventory collect-armv6 manifest
+              build-hygiene helpers-armv6 startup-armv6 libs-armv6 thumb-coupled-inventory collect-armv6
+              manifest
           - job: armv7-zero-diff
             steps: >-
               doctor sysroot-armv7 zero-diff isa-control helpers-armv7 libs-armv7 collect-arm manifest

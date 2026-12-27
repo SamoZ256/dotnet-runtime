@@ -162,7 +162,8 @@ Nothing else can be built for armv6 yet: the JIT and ILC do not emit A32 code.
   ARMv6 flags and the sysroot, and that no header came from the build host.
 - `helpers-armv6` and `libs-armv6` run the helper and native library harnesses on the
   armv6 build under `arm1176`; `helpers-armv7` and `libs-armv7` run them on the linux-arm
-  build of `zero-diff` under `cortex-a7` as controls.
+  build of `zero-diff` under `cortex-a7` as controls. `startup-armv6` runs the startup
+  harness on each configuration of the armv6 build.
 - `zero-diff` (`scripts/zero-diff.sh`) builds the linux-arm native runtime at the upstream
   commit in `upstream-base` and at `HEAD`, in the same directory, and requires identical
   output apart from debug information (`scripts/zero-diff.py`). `--control` builds the base
@@ -183,6 +184,13 @@ checks their exact results, one QEMU process per check. The interface dispatch c
 a resolved target into the method, which `armv6` must enter at the address as it is and
 `armv7` with the Thumb bit set; `RhGetCodeTarget` must decode the A32 stubs on `armv6` and the
 Thumb-2 ones on `armv7`.
+
+`scripts/startup-harness.sh AOTSDK` links the runtime of an armv6 `aotsdk` directory, as an
+app is linked, with `m1/startup/managed.S`, which stands in for the output of ILC, and runs
+it on `arm1176`. The runtime must initialize, register the module and return the exit code
+of `__managed__Main`; stop with a fatal error at registration when a classlib function has
+the Thumb bit; and turn a NULL read in managed code into a call of `RhThrowHwEx` in ARM
+state, from A32 code and from Thumb code.
 
 The `armv6` workflow runs the M1 steps for every push in three jobs per host (`toolchain`,
 `armv6-native`, `armv7-zero-diff`). `m1-report` then compares the armv6 build with the

@@ -100,6 +100,19 @@ step_helpers_armv6() {
 }
 step_libs_armv6() { "$KIT/scripts/libs-native-harness.sh" armv6 "$(armv6_native)" "$(armv6_aotsdk Release)"; }
 
+# Every configuration of the armv6 runtime that was built.
+step_startup_armv6() {
+  local config dir ran=0 failed=0
+  for config in Release Checked; do
+    dir="$(armv6_aotsdk "$config")"
+    [[ -d "$dir" ]] || continue
+    ran=1
+    "$KIT/scripts/startup-harness.sh" "$dir" || failed=1
+  done
+  [[ "$ran" -eq 1 ]] || die "No armv6 runtime build to start"
+  return "$failed"
+}
+
 # The ARMv7 controls use the linux-arm build of the zero-diff step.
 step_helpers_armv7() {
   "$KIT/scripts/helpers-harness.sh" armv7 "$ZERO_DIFF/head/aotsdk/libRuntime.WorkstationGC.a" \
