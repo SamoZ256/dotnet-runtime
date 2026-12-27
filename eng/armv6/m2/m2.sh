@@ -59,6 +59,10 @@ step_methods_armv7() {
 }
 step_exec_armv7() { "$KIT/m2/exec/run.sh" --mode armv7; }
 
+step_emitter_tests() {
+  "$KIT/m2/emitter/run.sh" --jit "$(armv6_jit Checked)"
+}
+
 step_manifest() {
   local config lib
   {

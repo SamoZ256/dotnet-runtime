@@ -229,7 +229,7 @@ checks below take the code bytes from the JIT.
 
 ```bash
 /kit/m2/m2.sh build-armv6-jit-release build-armv6-jit-checked jit-defines sysroot-armv6 sysroot-armv7 \
-  corpus jit-zero-diff methods-armv6 exec-armv6 methods-armv7 exec-armv7 manifest
+  corpus jit-zero-diff emitter-tests methods-armv6 exec-armv6 methods-armv7 exec-armv7 manifest
 ```
 
 - `build-armv6-jit-release` and `build-armv6-jit-checked` run `build-runtime.sh armv6-jit`.
@@ -247,6 +247,16 @@ checks below take the code bytes from the JIT.
   everything twice with the base JIT. JIT builds are kept per commit under
   `/work/jit-zero-diff/jits`; a difference is reported in `/work/jit-zero-diff/run/report.json`
   by section and symbol, with a disassembly diff of one method.
+- `emitter-tests` (`m2/emitter/run.sh`) runs the A32 emitter tests of the Checked ARMv6 JIT
+  (`src/coreclr/jit/codegenarmv6test.cpp`). For each section, ILC compiles a trivial method
+  (`m2/emitter/EmitterHost.cs`) with `JitEmitUnitTests`; the JIT emits the section's
+  instructions through the emitter interface codegen uses and prints one `A32TEST` record per
+  instruction with the instruction it expects in unified assembler syntax. `m2/emitter/check.py`
+  requires each word to equal what LLVM MC and GNU as assemble from the record, to decode to an
+  instruction that assembles back to it, and to pass the ISA gate. `fuzz` sweeps every modified
+  immediate constant and every register in every operand slot, `predicates` compares the
+  immediate and offset predicates with what LLVM MC accepts, and each `neg-*` section must fail
+  at the `NYI_ARMV6` or `NO_WAY` that `check.py --list` names for it.
 - `methods-armv6` and `exec-armv6` compile the corpus with the Checked and Release ARMv6 JITs,
   check the code and run it on `arm1176`. `methods-armv7` and `exec-armv7` do the same with
   the ARMv7 JIT of the same build on `cortex-a7`, which compiles every row: the control of the
