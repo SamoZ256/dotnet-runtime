@@ -46,6 +46,7 @@ namespace ILCompiler.ObjectWriter
         private uint _localSymbolCount;
         private readonly Dictionary<Utf8String, ElfSectionDefinition> _comdatNameToElfSection = new();
         private Dictionary<int, SortedSet<long>> _armLiteralOffsets;
+        private HashSet<Utf8String> _armFunctionSymbols;
 
         // Symbol table
         private readonly Dictionary<Utf8String, uint> _symbolNameToIndex = new();
@@ -284,12 +285,20 @@ namespace ILCompiler.ObjectWriter
 
         private static string GetRiscV64SymbolNameForPcrelRelocation(int sectionIndex, long offset) => $".Lpcrel_hi{sectionIndex}_{offset:x}";
 
-        private protected override void RecordRelocation(int sectionIndex, long offset, RelocType relocType)
+        private protected override void RecordRelocation(int sectionIndex, long offset, RelocType relocType, ISymbolNode target, Utf8String symbolName)
         {
+            if (!_nodeFactory.Target.IsArmV6)
+                return;
+
+            if (target is IPCodeSymbolNode or ShadowMethodNode or ExternFunctionSymbolNode { RepresentsIndirectionCell: false })
+            {
+                _armFunctionSymbols ??= new();
+                _armFunctionSymbols.Add(symbolName);
+            }
+
             // ARMv6 code loads addresses from literal words placed between its instructions:
             // REL32 in JIT code, RELPTR32 in stubs.
-            if (_nodeFactory.Target.IsArmV6 &&
-                relocType is IMAGE_REL_BASED_REL32 or IMAGE_REL_BASED_RELPTR32 &&
+            if (relocType is IMAGE_REL_BASED_REL32 or IMAGE_REL_BASED_RELPTR32 &&
                 (_sections[sectionIndex].SectionHeader.Flags & SHF_EXECINSTR) != 0)
             {
                 Debug.Assert(offset % 4 == 0);
@@ -344,6 +353,15 @@ namespace ILCompiler.ObjectWriter
             }
         }
 
+        /// <summary>
+        /// Whether the relocations against an undefined symbol go to a thunk that branches to it. On
+        /// ARMv6 only functions do: the address of a thunk is not the address of data.
+        /// </summary>
+        private bool NeedsArmThunk(Utf8String symbolName)
+        {
+            return !_nodeFactory.Target.IsArmV6 || (_armFunctionSymbols?.Contains(symbolName) ?? false);
+        }
+
         private protected override void EmitSymbolTable(
             IDictionary<Utf8String, SymbolDefinition> definedSymbols,
             SortedSet<Utf8String> undefinedSymbols)
@@ -372,6 +390,10 @@ namespace ILCompiler.ObjectWriter
             bool useArmThunks = _machine is EM_ARM && undefinedSymbols.Count > 0;
             int thunkSectionIndex = useArmThunks ? GetOrCreateSection(ArmTextThunkSection).SectionIndex : 0;
             int thunkSymbolsIndex = 0;
+            if (useArmThunks && _nodeFactory.Target.IsArmV6)
+            {
+                UpdateSectionAlignment(thunkSectionIndex, 4);
+            }
 
             foreach (Utf8String externSymbol in undefinedSymbols)
             {
@@ -383,12 +405,12 @@ namespace ILCompiler.ObjectWriter
                         Info = (STB_GLOBAL << 4),
                     });
 
-                    if (useArmThunks)
+                    if (useArmThunks && NeedsArmThunk(externSymbol))
                     {
                         sortedSymbols.Add(new ElfSymbol
                         {
                             Name = Utf8String.Concat(externSymbol.AsSpan(), "$thunk"u8),
-                            Value = (ulong)((thunkSymbolsIndex * 4) | 1u),
+                            Value = (ulong)((thunkSymbolsIndex * 4) | _nodeFactory.Target.CodeDelta),
                             Size = 4u,
                             Section = _sections[thunkSectionIndex],
                             Info = (byte)(STT_FUNC | (STB_GLOBAL << 4)),
@@ -416,6 +438,8 @@ namespace ILCompiler.ObjectWriter
                 // don't exist for the dynamic linker. In order to circumvent this issue we
                 // create thunks in the .text.thunk section that contain BL.W jumps to the external
                 // code. Our MOVW/MOVT relocations are then redirected to point to those thunks.
+                // ARMv6 code loads addresses from REL32 literal words in the code, which would
+                // equally need text relocations for a symbol the dynamic linker resolves.
                 SectionWriter thunkSectionWriter = GetOrCreateSection(ArmTextThunkSection);
                 Span<byte> relocationEntry = stackalloc byte[8];
                 var relocationStream = new MemoryStream(8 * undefinedSymbols.Count);
@@ -426,11 +450,19 @@ namespace ILCompiler.ObjectWriter
                     {
                         // Write the relocation to external symbol for the thunk
                         BinaryPrimitives.WriteUInt32LittleEndian(relocationEntry, (uint)thunkSectionWriter.Position);
-                        BinaryPrimitives.WriteUInt32LittleEndian(relocationEntry.Slice(4), ((uint)_symbolNameToIndex[externSymbol] << 8) | R_ARM_THM_JUMP24);
+                        BinaryPrimitives.WriteUInt32LittleEndian(relocationEntry.Slice(4), ((uint)_symbolNameToIndex[externSymbol] << 8) | (_nodeFactory.Target.IsArmV6 ? R_ARM_JUMP24 : R_ARM_THM_JUMP24));
                         relocationStream.Write(relocationEntry);
                         // Write the thunk code:
-                        // B.W <offset>
-                        thunkSectionWriter.WriteLittleEndian<uint>(0xBFFEF7FF);
+                        if (_nodeFactory.Target.IsArmV6)
+                        {
+                            // B <offset>, A32, with the -8 of the PC bias as its inline addend
+                            thunkSectionWriter.WriteLittleEndian<uint>(0xEAFFFFFE);
+                        }
+                        else
+                        {
+                            // B.W <offset>
+                            thunkSectionWriter.WriteLittleEndian<uint>(0xBFFEF7FF);
+                        }
                         // Redirect the extern symbol to our thunk to make our relocations point
                         // to the thunk
                         _symbolNameToIndex[externSymbol] = thunkSymbolIndex;

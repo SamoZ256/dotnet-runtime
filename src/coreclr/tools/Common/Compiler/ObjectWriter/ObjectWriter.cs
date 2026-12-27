@@ -283,7 +283,7 @@ namespace ILCompiler.ObjectWriter
         /// <remarks>
         /// This method is guaranteed to run before <see cref="EmitSymbolTable" />.
         /// </remarks>
-        private protected virtual void RecordRelocation(int sectionIndex, long offset, RelocType relocType) { }
+        private protected virtual void RecordRelocation(int sectionIndex, long offset, RelocType relocType, ISymbolNode target, Utf8String symbolName) { }
 
         private protected bool SectionHasRelocations(int sectionIndex)
         {
@@ -640,7 +640,7 @@ namespace ILCompiler.ObjectWriter
 
                     Utf8String relocSymbolName = GetMangledName(relocTarget);
 
-                    RecordRelocation(blockToRelocate.SectionIndex, blockToRelocate.Offset + reloc.Offset, reloc.RelocType);
+                    RecordRelocation(blockToRelocate.SectionIndex, blockToRelocate.Offset + reloc.Offset, reloc.RelocType, relocTarget, relocSymbolName);
 
                     EmitOrResolveRelocation(
                         blockToRelocate.SectionIndex,
