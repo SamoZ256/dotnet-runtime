@@ -78,7 +78,8 @@ done < "$src/negatives.txt"
 [[ "$i" -gt 0 ]] || die "No negative instructions in $src/negatives.txt"
 negatives=("${instructions[@]}")
 
-for name in thumb1 thumb-label thumb-alias thunk textrel truncated-range allow positives; do
+for name in thumb1 thumb-label thumb-alias thunk textrel truncated-range misaligned-range misaligned-function \
+  allow positives relocations; do
   clang "${armv6[@]}" -c "$src/$name.S" -o "$out/$name.o"
 done
 # Directives such as '.arch' do not change the build attributes clang writes.
@@ -86,8 +87,19 @@ clang "${armv7[@]}" -c "$src/v7-attributes.S" -o "$out/v7-attributes.o"
 printf '%s\tthumb\t%s\n' "$out/thumb1.o" thumb1 "$out/thumb-label.o" thumb_label \
   "$out/thumb-alias.o" thumb_alias >> "$expected"
 printf '%s\tattribute\n' "$out/v7-attributes.o" >> "$expected"
-printf '%s\tundecodable\ttruncated_range\n' "$out/truncated-range.o" >> "$expected"
+printf '%s\talignment,undecodable\ttruncated_range\n' "$out/truncated-range.o" >> "$expected"
 negatives+=("$out/thumb1.o" "$out/thumb-label.o" "$out/thumb-alias.o" "$out/v7-attributes.o" "$out/truncated-range.o")
+
+# A32 code at addresses that are not multiples of 4, in objects and linked files, and in a
+# section whose alignment would not keep the offsets of its code aligned.
+llvm-objcopy --set-section-alignment .text=2 "$out/positives.o" "$out/neg/align2.o"
+for name in misaligned-range misaligned-function; do
+  "${link[@]}" -e "${name//-/_}" "$out/$name.o" -o "$out/neg/$name"
+  negatives+=("$out/$name.o" "$out/neg/$name")
+  printf '%s\talignment\t%s\n' "$out/$name.o" "${name//-/_}" "$out/neg/$name" "${name//-/_}" >> "$expected"
+done
+negatives+=("$out/neg/align2.o")
+printf '%s\talignment\n' "$out/neg/align2.o" >> "$expected"
 
 # Objects that differ from ARM1176 code in one build attribute, and objects with values
 # that ARM1176 code may have.
@@ -95,9 +107,9 @@ attribute_object() {
   printf '%s\n' '.syntax unified' '.arm' ".eabi_attribute $2, $3" '.text' 'nop' > "$1.S"
   clang "${armv6[@]}" -c "$1.S" -o "$1.o"
 }
-for attribute in Tag_CPU_arch:8 Tag_CPU_arch:10 Tag_THUMB_ISA_use:2 Tag_FP_arch:3 Tag_WMMX_arch:1 \
-  Tag_Advanced_SIMD_arch:1 Tag_ABI_VFP_args:0 Tag_ABI_VFP_args:2 Tag_FP_HP_extension:1 \
-  Tag_MPextension_use:1 Tag_DIV_use:2 Tag_Virtualization_use:2; do
+for attribute in Tag_CPU_arch:8 Tag_CPU_arch:10 Tag_CPU_arch:11 Tag_CPU_arch:14 Tag_THUMB_ISA_use:2 \
+  Tag_FP_arch:3 Tag_WMMX_arch:1 Tag_Advanced_SIMD_arch:1 Tag_ABI_VFP_args:0 Tag_ABI_VFP_args:2 \
+  Tag_FP_HP_extension:1 Tag_MPextension_use:1 Tag_DIV_use:2 Tag_Virtualization_use:2; do
   name="$out/neg/${attribute/:/-}"
   attribute_object "$name" "${attribute%:*}" "${attribute#*:}"
   negatives+=("$name.o")
@@ -202,6 +214,51 @@ grep -q 'different build ID' "$out/last.log" || die "Build ID mismatch not repor
 expect_status 0 --attributes-only "$out/nodbg/app" "$out/thumb1.o"
 expect_status 1 --attributes-only "$out/v7-attributes.o"
 
+# --relocations armv6 accepts the relocations of relocations.S and rejects those of other
+# types or in other places, which pass without the option, as well as the forbidden ones.
+llvm-readelf -r "$out/relocations.o" > "$out/relocations.relocs"
+types="$(grep -oE 'R_ARM_[A-Z0-9_]+' "$out/relocations.relocs" | sort -u | xargs)"
+[[ "$types" == "R_ARM_ABS32 R_ARM_CALL R_ARM_JUMP24 R_ARM_NONE R_ARM_PREL31 R_ARM_REL32" ]] ||
+  die "relocations.o has the relocation types '$types'; see $out/relocations.relocs"
+expect_status 0 --relocations armv6 --require-vfp-args "$out/relocations.o"
+policy=()
+: > "$out/policy.tsv"
+# NAME FUNCTION LINE...: an object whose LINEs follow a function and place one relocation.
+relocation_object() {
+  local name="$1" function="$2"
+  shift 2
+  printf '%s\n' '.syntax unified' '.arm' '.text' '.global relocated' '.type relocated, %function' \
+    'relocated:' '    bx lr' "$@" > "$out/neg/$name.S"
+  clang "${armv6[@]}" -c "$out/neg/$name.S" -o "$out/neg/$name.o"
+  policy+=("$out/neg/$name.o")
+  printf '%s\trelocation\t%s\n' "$out/neg/$name.o" "$function" >> "$out/policy.tsv"
+}
+relocation_object abs32-code relocated '    .reloc ., R_ARM_ABS32, external' '    .word 0'
+relocation_object prel31-data '' '.data' '    .reloc ., R_ARM_PREL31, external' '    .word 0'
+relocation_object got-prel relocated '    .reloc ., R_ARM_GOT_PREL, external' '    .word 0'
+relocation_object rel32-code relocated '    .reloc ., R_ARM_REL32, external' '    .inst 0'
+relocation_object call-data relocated '    .reloc ., R_ARM_CALL, external' '    .word 0xebfffffe'
+relocation_object call-conditional relocated '    .reloc ., R_ARM_CALL, external' '    .inst 0x1bfffffe'
+expect_status 0 "${policy[@]}"
+policy_only="${#policy[@]}"
+for reloc in R_ARM_MOVW_ABS_NC R_ARM_THM_CALL; do
+  policy+=("$out/neg/$reloc.o")
+  printf '%s\trelocation\trelocated\n' "$out/neg/$reloc.o" >> "$out/policy.tsv"
+done
+expect_status 1 --relocations armv6 --json "$out/policy.json" "${policy[@]}"
+verify_report "$out/policy.json" "$out/policy.tsv" || die "Relocations outside the armv6 policy were not flagged as expected; see $out/policy.json"
+
+# --require-vfp-args rejects objects that do not declare VFP argument passing, which pass
+# without the option. It does not apply to linked files.
+printf '%s\n' '.syntax unified' '.arm' '.text' 'nop' > "$out/neg/vfp-args-none.S"
+clang "${armv6[@]}" -c "$out/neg/vfp-args-none.S" -o "$out/neg/vfp-args-none.o"
+vfp_args=("$out/neg/vfp-args-none.o" "$out/pos/Tag_ABI_VFP_args-3.o")
+printf '%s\tattribute\n' "${vfp_args[@]}" > "$out/vfp-args.tsv"
+expect_status 0 "${vfp_args[@]}"
+expect_status 1 --require-vfp-args --json "$out/vfp-args.json" "${vfp_args[@]}"
+verify_report "$out/vfp-args.json" "$out/vfp-args.tsv" || die "Objects without VFP argument passing were not flagged; see $out/vfp-args.json"
+expect_status 0 --require-vfp-args "$out/positives.o" "$out/pos/positive-c.o" "$out/linked/app.full"
+
 # LLVM might one day decode some of these instructions for ARM1176. With a disassembler
 # that accepts every extension, the explicit rules alone must flag each negative
 # instruction and still accept the positives.
@@ -262,5 +319,9 @@ for input in "$src/positives.S" "$out/truncated.o" "$out/broken.a" "$(command -v
   expect_status 2 "$input"
 done
 
-printf 'PASS armv6-isa-check.py: %d negative fixtures flagged as expected, the explicit rules alone flag %d of them, positives accepted\n' \
-  "${#negatives[@]}" "$explicit" | tee "$out/result.txt"
+{
+  printf 'PASS armv6-isa-check.py: %d negative fixtures flagged as expected, the explicit rules alone flag %d of them, ' \
+    "${#negatives[@]}" "$explicit"
+  printf '%d more outside --relocations armv6, %d without VFP argument passing; positives accepted\n' \
+    "$policy_only" "${#vfp_args[@]}"
+} | tee "$out/result.txt"

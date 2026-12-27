@@ -106,8 +106,13 @@ with llvm-mc and must not be one of the ARMv6T2, VFPv3 or NEON forms that LLVM d
 anyway, nor a coprocessor instruction that ARM1176 does not implement. Relocatable
 objects must not ask for more than ARMv6KZ and VFPv2 in their build attributes or use
 Thumb, MOVW/MOVT or TLS descriptor relocations: a single ARMv7 object makes lld write
-MOVW/MOVT thunks. Linked files must be EABI5 hard-float without text relocations, and
-stripped ones are only checked with their `.dbg` file, which has the mapping symbols.
+MOVW/MOVT thunks. Every `$a` range and A32 function symbol must start at a multiple of 4.
+Linked files must be EABI5 hard-float without text relocations, and stripped ones are only
+checked with their `.dbg` file, which has the mapping symbols. For the objects ILC writes
+for ARMv6, `--relocations armv6` allows only R_ARM_NONE, R_ARM_REL32 in `$d` ranges,
+R_ARM_CALL on unconditional and R_ARM_JUMP24 on any branches in `$a` ranges, R_ARM_ABS32
+outside code and R_ARM_PREL31 in `.ARM.exidx`, and `--require-vfp-args` requires
+`Tag_ABI_VFP_args` to declare VFP argument passing.
 `--attributes-only` is for libraries built by GCC, such as those of the sysroot. The
 known exceptions are listed with their reasons in `isa-allowlist.json` (`--allowlist`).
 Entries name their input files, so a linked executable that contains one of these

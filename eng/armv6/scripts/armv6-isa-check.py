@@ -10,6 +10,10 @@ input error. Violations, by kind:
                        range of the mapping symbols. $t ranges, Thumb function symbols
                        and bytes that no mapping symbol covers are violations; Thumb-1
                        is not exempt.
+  alignment            Every $a range and every A32 function symbol (bit 0 clear) must
+                       start at an address that is a multiple of 4, and an executable
+                       section of a relocatable object that has either must be aligned
+                       to 4. Otherwise the decoder reads words that straddle instructions.
   undecodable          Each word of an $a range is disassembled with llvm-mc (or $LLVM_MC)
                        for ARM1176. Words it rejects, reports as UNPREDICTABLE or decodes
                        only by ignoring bits that must be zero or one are violations.
@@ -23,8 +27,16 @@ input error. Violations, by kind:
   attribute            Build attributes of relocatable objects that ask for more than
                        ARMv6KZ, Thumb-1 and VFPv2 with VFP argument passing. lld picks
                        MOVW/MOVT thunks as soon as one input is ARMv7, whatever the
-                       attributes of the output say.
+                       attributes of the output say. With --require-vfp-args, a
+                       relocatable object must also declare Tag_ABI_VFP_args 1.
   relocation           Thumb, MOVW/MOVT and TLS descriptor relocations in relocatable objects.
+                       --relocations armv6 allows only the relocations of the code that
+                       ILC writes for ARMv6: R_ARM_NONE, R_ARM_REL32, R_ARM_CALL and
+                       R_ARM_JUMP24, R_ARM_ABS32 outside executable sections and
+                       R_ARM_PREL31 in .ARM.exidx sections. In an executable section,
+                       R_ARM_REL32 must patch a word of a $d range, and R_ARM_CALL and
+                       R_ARM_JUMP24 one of an $a range. R_ARM_CALL must patch an
+                       unconditional BL or BLX: lld writes it as BL whatever the condition.
   elf-flags, textrel   Linked files must be EABI5 hard-float and free of text relocations.
 
 Linked files are only checked with their mapping symbols: from their own symbol table,
@@ -49,7 +61,7 @@ import struct
 import subprocess
 import sys
 
-KINDS = ("thumb", "unclassified", "undecodable", "armv7", "vfpv3", "neon", "coprocessor",
+KINDS = ("thumb", "unclassified", "alignment", "undecodable", "armv7", "vfpv3", "neon", "coprocessor",
          "attribute", "relocation", "elf-flags", "textrel", "allowlist")
 
 STRICT = ["-triple=armv6kz-linux-gnueabihf", "-mcpu=arm1176jzf-s",
@@ -88,16 +100,36 @@ FORBIDDEN_RELOCATIONS = {
     133: "R_ARM_THM_ALU_ABS_G1_NC", 134: "R_ARM_THM_ALU_ABS_G2_NC", 135: "R_ARM_THM_ALU_ABS_G3",
     136: "R_ARM_THM_BF16", 137: "R_ARM_THM_BF12", 138: "R_ARM_THM_BF18", 251: "R_ARM_THM_RPC22",
 }
+RELOCATION_NAMES = {
+    0: "R_ARM_NONE", 1: "R_ARM_PC24", 2: "R_ARM_ABS32", 3: "R_ARM_REL32", 4: "R_ARM_LDR_PC_G0",
+    5: "R_ARM_ABS16", 6: "R_ARM_ABS12", 8: "R_ARM_ABS8", 9: "R_ARM_SBREL32", 17: "R_ARM_TLS_DTPMOD32",
+    18: "R_ARM_TLS_DTPOFF32", 19: "R_ARM_TLS_TPOFF32", 24: "R_ARM_GOTOFF32", 25: "R_ARM_BASE_PREL",
+    26: "R_ARM_GOT_BREL", 27: "R_ARM_PLT32", 28: "R_ARM_CALL", 29: "R_ARM_JUMP24", 38: "R_ARM_TARGET1",
+    40: "R_ARM_V4BX", 41: "R_ARM_TARGET2", 42: "R_ARM_PREL31", 55: "R_ARM_ABS32_NOI", 56: "R_ARM_REL32_NOI",
+    57: "R_ARM_ALU_PC_G0_NC", 58: "R_ARM_ALU_PC_G0", 59: "R_ARM_ALU_PC_G1_NC", 60: "R_ARM_ALU_PC_G1",
+    61: "R_ARM_ALU_PC_G2", 62: "R_ARM_LDR_PC_G1", 63: "R_ARM_LDR_PC_G2", 64: "R_ARM_LDRS_PC_G0",
+    65: "R_ARM_LDRS_PC_G1", 66: "R_ARM_LDRS_PC_G2", 67: "R_ARM_LDC_PC_G0", 68: "R_ARM_LDC_PC_G1",
+    69: "R_ARM_LDC_PC_G2", 94: "R_ARM_PLT32_ABS", 95: "R_ARM_GOT_ABS", 96: "R_ARM_GOT_PREL",
+    97: "R_ARM_GOT_BREL12", 98: "R_ARM_GOTOFF12", 99: "R_ARM_GOTRELAX", 104: "R_ARM_TLS_GD32",
+    105: "R_ARM_TLS_LDM32", 106: "R_ARM_TLS_LDO32", 107: "R_ARM_TLS_IE32", 108: "R_ARM_TLS_LE32",
+    109: "R_ARM_TLS_LDO12", 110: "R_ARM_TLS_LE12", 111: "R_ARM_TLS_IE12GP", **FORBIDDEN_RELOCATIONS,
+}
+R_ARM_NONE, R_ARM_ABS32, R_ARM_REL32, R_ARM_CALL, R_ARM_JUMP24, R_ARM_PREL31 = 0, 2, 3, 28, 29, 42
 
 CPU_ARCH = ("Pre-v4", "v4", "v4T", "v5T", "v5TE", "v5TEJ", "v6", "v6KZ", "v6T2", "v6K", "v7",
             "v6-M", "v6S-M", "v7E-M", "v8-A", "v8-R", "v8-M.baseline", "v8-M.mainline",
             "v8.1-A", "v8.2-A", "v8.3-A", "v8.1-M.mainline", "v9-A")
 FP_ARCH = ("none", "VFPv1", "VFPv2", "VFPv3", "VFPv3-D16", "VFPv4", "VFPv4-D16", "FP-ARMv8",
            "FPv5-D16")
+VFP_ARGS = ("base (soft-float)", "VFP registers", "toolchain-specific", "no floating-point arguments")
 
 
 def name_of(names, value):
     return names[value] if value < len(names) else str(value)
+
+
+def relocation_name(kind):
+    return RELOCATION_NAMES.get(kind, f"relocation type {kind}")
 
 
 # Tag, name, predicate for a violation, and a description of the value. Tag_CPU_arch
@@ -109,8 +141,7 @@ ATTRIBUTE_RULES = (
     (11, "Tag_WMMX_arch", lambda v: v != 0, str),
     (12, "Tag_Advanced_SIMD_arch", lambda v: v != 0,
      lambda v: name_of(("none", "NEONv1", "NEONv2", "ARMv8 NEON", "ARMv8.1 NEON"), v)),
-    (28, "Tag_ABI_VFP_args", lambda v: v in (0, 2),
-     lambda v: name_of(("base (soft-float)", "VFP registers", "toolchain-specific"), v)),
+    (28, "Tag_ABI_VFP_args", lambda v: v in (0, 2), lambda v: name_of(VFP_ARGS, v)),
     (36, "Tag_FP_HP_extension", lambda v: v != 0, str),
     (42, "Tag_MPextension_use", lambda v: v != 0, str),
     (44, "Tag_DIV_use", lambda v: v == 2, str),
@@ -187,7 +218,7 @@ class ToolError(Exception):
 
 
 class Section:
-    __slots__ = ("index", "name", "type", "flags", "addr", "offset", "size", "link", "info")
+    __slots__ = ("index", "name", "type", "flags", "addr", "offset", "size", "link", "info", "align")
 
 
 class Symbol:
@@ -221,7 +252,7 @@ class Elf:
             raise InputError("section headers extend past the end of the file")
         for index in range(shnum):
             s = Section()
-            (name, s.type, s.flags, s.addr, s.offset, s.size, s.link, s.info, _,
+            (name, s.type, s.flags, s.addr, s.offset, s.size, s.link, s.info, s.align,
              _) = struct.unpack_from("<10I", data, shoff + 40 * index)
             s.index, s.name = index, name
             self.sections.append(s)
@@ -403,6 +434,7 @@ class CodeSection:
         self.section, self.contents = section, contents
         self.marks = {}
         self.thumb_functions = []
+        self.arm_functions = []
         self.sized = []
         self.labels = []
 
@@ -412,6 +444,12 @@ class CodeSection:
         # Function symbols sort after other labels at the same address, and win.
         self.labels.sort(key=lambda label: (label[0], label[1]))
         self.label_starts = [start for start, _, _ in self.labels]
+        self.mark_starts = sorted(self.marks)
+
+    def mapping(self, offset):
+        """Returns the kind of the mapping range that contains offset ("a", "d", "t"), or None."""
+        i = bisect.bisect_right(self.mark_starts, offset) - 1
+        return self.marks[self.mark_starts[i]] if i >= 0 else None
 
     def function(self, offset):
         """Returns the (name, offset) of the function that contains offset."""
@@ -469,6 +507,8 @@ def code_sections(elf, symbol_elf):
             start = value & ~1
             if value & 1:
                 c.thumb_functions.append((start, sym.name))
+            else:
+                c.arm_functions.append((start, sym.name))
             if sym.size:
                 c.sized.append((start, start + sym.size, sym.name))
             c.labels.append((start, 1, sym.name))
@@ -485,6 +525,7 @@ def check_code(unit, code, linked):
     for c in code.values():
         s, data = c.section, c.contents
         thumb = []
+        a32 = bool(c.arm_functions)
         for start, end, kind in c.ranges():
             if end <= start or kind == "d":
                 continue
@@ -497,6 +538,9 @@ def check_code(unit, code, linked):
                 halfword = f"{struct.unpack_from('<H', data, start)[0]:04x}" if end - start >= 2 else None
                 unit.add("thumb", f"Thumb code, {end - start} bytes", word=halfword, **where)
             else:
+                a32 = True
+                if (s.addr + start) % 4:
+                    unit.add("alignment", "$a range not aligned to 4 bytes", **where)
                 count = (end - start) // 4
                 words = struct.unpack_from(f"<{count}I", data, start)
                 unit.words += count
@@ -509,6 +553,13 @@ def check_code(unit, code, linked):
             if not any(lo <= start < hi for lo, hi in thumb):
                 unit.add("thumb", f"Thumb function symbol {name}", section=s.name, offset=start,
                          address=s.addr + start if linked else None, function=(name, 0))
+        for start, name in c.arm_functions:
+            if (s.addr + start) % 4:
+                unit.add("alignment", f"A32 function symbol {name} not aligned to 4 bytes", section=s.name,
+                         offset=start, address=s.addr + start if linked else None, function=(name, 0))
+        # Offsets in a relocatable object keep their alignment only in a section aligned to 4.
+        if a32 and not linked and s.align < 4:
+            unit.add("alignment", f"section aligned to {s.align} bytes holds A32 code", section=s.name, offset=0)
 
 
 def report_words(unit, verdicts):
@@ -528,7 +579,8 @@ def report_words(unit, verdicts):
     unit.code, unit.pending = None, []
 
 
-def check_attributes(unit, elf):
+def check_attributes(unit, elf, require_vfp_args=False):
+    vfp_args = set()
     for s in elf.find(SHT_ARM_ATTRIBUTES):
         blob = bytes(elf.contents(s))
         try:
@@ -539,9 +591,35 @@ def check_attributes(unit, elf):
             for tag, name, bad, describe in ATTRIBUTE_RULES:
                 if tag in values and bad(values[tag]):
                     unit.add("attribute", f"{name}: {describe(values[tag])}", section=s.name)
+            if 28 in values:
+                vfp_args.add(values[28])
+    if not require_vfp_args:
+        return
+    if not vfp_args:
+        unit.add("attribute", "Tag_ABI_VFP_args: not declared, VFP registers required")
+    # ATTRIBUTE_RULES has flagged 0 and 2.
+    for value in sorted(vfp_args - {0, 1, 2}):
+        unit.add("attribute", f"Tag_ABI_VFP_args: {name_of(VFP_ARGS, value)}, VFP registers required")
 
 
-def check_relocations(unit, elf, code):
+def armv6_relocation_problem(kind, target, code, offset):
+    """Returns why --relocations armv6 rejects a relocation in the section target, or None."""
+    if kind not in (R_ARM_NONE, R_ARM_ABS32, R_ARM_REL32, R_ARM_PREL31, R_ARM_CALL, R_ARM_JUMP24):
+        return "not a relocation of ARMv6 code"
+    if kind == R_ARM_ABS32 and target.flags & SHF_EXECINSTR:
+        return "absolute address in an executable section"
+    if kind == R_ARM_PREL31 and not target.name.startswith(".ARM.exidx"):
+        return "outside .ARM.exidx"
+    if code is not None and kind != R_ARM_NONE:
+        want = "d" if kind == R_ARM_REL32 else "a"
+        if code.mapping(offset) != want or code.mapping(offset + 3) != want:
+            return "a word outside $d ranges" if want == "d" else "an instruction outside $a ranges"
+        if kind == R_ARM_CALL and struct.unpack_from("<I", code.contents, offset)[0] >> 28 < 14:
+            return "a conditional instruction"
+    return None
+
+
+def check_relocations(unit, elf, code, policy=None):
     symbols = elf.symbols() or []
     for s in elf.find(SHT_REL) + elf.find(SHT_RELA):
         if s.info >= len(elf.sections):
@@ -550,18 +628,25 @@ def check_relocations(unit, elf, code):
         entry = 8 if s.type == SHT_REL else 12
         raw = elf.contents(s)
         layout = "<II" if s.type == SHT_REL else "<IIi"
+        c = code.get(target.index)
         for fields in struct.iter_unpack(layout, raw[:len(raw) // entry * entry]):
-            name = FORBIDDEN_RELOCATIONS.get(fields[1] & 0xff)
+            kind, offset = fields[1] & 0xff, fields[0]
+            name = FORBIDDEN_RELOCATIONS.get(kind)
+            problem = None
             if name is None:
-                continue
+                if policy != "armv6":
+                    continue
+                problem = armv6_relocation_problem(kind, target, c, offset)
+                if problem is None:
+                    continue
+                name = relocation_name(kind)
             index = fields[1] >> 8
             symbol = symbols[index].name if index < len(symbols) else ""
-            offset = fields[0]
-            c = code.get(target.index)
             word = None
             if c is not None and offset + 4 <= len(c.contents):
                 word = f"{struct.unpack_from('<I', c.contents, offset)[0]:08x}"
-            unit.add("relocation", f"{name} {symbol}".rstrip(), section=target.name, offset=offset,
+            text = f"{name} {symbol}".rstrip() + (f": {problem}" if problem else "")
+            unit.add("relocation", text, section=target.name, offset=offset,
                      function=c.function(offset) if c is not None else None, word=word)
 
 
@@ -714,11 +799,11 @@ def check_input(path, args, decoder):
 
 
 def check_relocatable(unit, elf, args):
-    check_attributes(unit, elf)
+    check_attributes(unit, elf, args.require_vfp_args)
     if args.attributes_only:
         return
     code = code_sections(elf, elf)
-    check_relocations(unit, elf, code)
+    check_relocations(unit, elf, code, args.relocations)
     check_code(unit, code, linked=False)
 
 
@@ -854,6 +939,10 @@ def main():
     parser.add_argument("--symbols", metavar="ELF", help="symbol file of a single stripped linked PATH")
     parser.add_argument("--attributes-only", action="store_true",
                         help="check only build attributes, ELF flags and text relocations")
+    parser.add_argument("--relocations", choices=("armv6",),
+                        help="allow only the relocations of ARMv6 code in relocatable objects")
+    parser.add_argument("--require-vfp-args", action="store_true",
+                        help="require relocatable objects to declare VFP argument passing")
     parser.add_argument("--quiet", action="store_true", help="print only the summary")
     args = parser.parse_args()
     if args.symbols and len(args.paths) != 1:
