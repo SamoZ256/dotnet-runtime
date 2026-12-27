@@ -1908,11 +1908,17 @@ bool CodeGen::arm_Valid_Imm_For_Add_SP(target_ssize_t imm)
 
 bool CodeGenInterface::validImmForBL(ssize_t addr)
 {
+#ifdef TARGET_ARMV6
+    // As on ARM64, AOT code calls every direct target with BL: the linker reaches a target out of range
+    // through a veneer, and one in another module through the PLT.
+    return m_compiler->IsAot();
+#else
     return
         // If we are running the altjit for AOT, then assume we can use the "BL" instruction.
         // This matches the usual behavior for AOT, since we normally do generate "BL".
         (!m_compiler->info.compMatchedVM && m_compiler->IsAot()) ||
         (m_compiler->eeGetRelocTypeHint((void*)addr) == CorInfoReloc::ARM32_THUMB_BRANCH24);
+#endif
 }
 
 #endif // TARGET_ARM

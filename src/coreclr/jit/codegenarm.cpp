@@ -1603,8 +1603,6 @@ void CodeGen::genFloatToIntCast(GenTree* treeNode)
 //
 void CodeGen::genEmitHelperCall(unsigned helper, int argSize, emitAttr retSize, regNumber callTargetReg /*= REG_NA */)
 {
-    NYI_ARMV6("Helper call");
-
     // Can we call the helper function directly
 
     void *addr = NULL, **pAddr = NULL;
@@ -1665,6 +1663,7 @@ void CodeGen::genEmitHelperCall(unsigned helper, int argSize, emitAttr retSize, 
     else
     {
         params.callType = EC_FUNC_TOKEN;
+        params.addr     = addr;
         genEmitCallWithCurrentGC(params);
     }
 

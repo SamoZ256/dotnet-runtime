@@ -3536,9 +3536,20 @@ void CodeGen::genCallInstruction(GenTreeCall* call)
             params.addr = call->gtDirectCallAddress;
 
 #ifdef TARGET_ARM
-            if (!validImmForBL((ssize_t)params.addr))
+            bool callThroughRegister = !validImmForBL((ssize_t)params.addr);
+#ifdef TARGET_ARMV6
+            // The linker's long branch veneer for a BL clobbers r12, so a call that passes a value in r12 (the
+            // interface dispatch cell, the secret stub argument) loads its target into another register instead.
+            if (genCallPassesValueInR12(call))
+            {
+                noway_assert(!call->IsFastTailCall());
+                callThroughRegister = true;
+            }
+#endif // TARGET_ARMV6
+            if (callThroughRegister)
             {
                 regNumber tmpReg = internalRegisters.GetSingle(call);
+                assert(tmpReg != REG_R12);
                 instGen_Set_Reg_To_Imm(EA_HANDLE_CNS_RELOC, tmpReg, (ssize_t)params.addr);
                 params.callType = EC_INDIR_R;
                 params.addr     = nullptr;
@@ -3554,6 +3565,34 @@ void CodeGen::genCallInstruction(GenTreeCall* call)
         }
     }
 }
+
+#ifdef TARGET_ARMV6
+//------------------------------------------------------------------------
+// genCallPassesValueInR12: Check whether a call passes an argument in r12, as the interface dispatch cell, the
+// secret stub argument and the ReadyToRun indirection cell are passed on ARM.
+//
+// Arguments:
+//    call - the call
+//
+// Return Value:
+//    true if an argument of the call is passed in r12.
+//
+bool CodeGen::genCallPassesValueInR12(GenTreeCall* call)
+{
+    for (CallArg& arg : call->gtArgs.Args())
+    {
+        for (const ABIPassingSegment& segment : arg.AbiInfo.Segments())
+        {
+            if (segment.IsPassedInRegister() && (segment.GetRegister() == REG_R12))
+            {
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
+#endif // TARGET_ARMV6
 
 //------------------------------------------------------------------------
 // genJmpPlaceVarArgs:

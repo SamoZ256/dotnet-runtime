@@ -409,10 +409,6 @@ void emitter::emitA32CheckSelection(instrDesc* id)
             NYI_ARMV6("PC-relative load");
             break;
 
-        case IF_T2_J3:
-            NYI_ARMV6("Direct call");
-            break;
-
         case IF_T2_VLDST:
             if (id->idReg2() == REG_PC)
             {
@@ -1023,6 +1019,13 @@ size_t emitter::emitOutputInstrA32(insGroup* ig, instrDesc* id, BYTE** pDst)
             break;
 
         case A32_BR:
+            if (fmt == IF_T2_J3)
+            {
+                dst += emitOutputA32DirectCall(dst, id, code);
+                sz    = emitOutputCallGCUpdate(id, *pDst, dst);
+                *pDst = dst;
+                return sz;
+            }
             assert(id->idGCref() == GCT_NONE);
             if (((fmt != IF_T2_J1) && (fmt != IF_T2_J2)) || !id->idIsBound())
             {
@@ -1034,7 +1037,7 @@ size_t emitter::emitOutputInstrA32(insGroup* ig, instrDesc* id, BYTE** pDst)
         case A32_BX:
             if (fmt == IF_T1_D2)
             {
-                // "blx Rm" is a call.
+                // "blx Rm" is a call, and "bx Rm" a tail call.
                 code |= insEncodeRegA32_M(id->idReg3());
                 dst += emitOutputA32Instr(dst, code);
                 sz    = emitOutputCallGCUpdate(id, *pDst, dst);
@@ -1202,6 +1205,39 @@ BYTE* emitter::emitOutputA32Literal(BYTE* dst, instrDesc* id)
     }
 
     return dst;
+}
+
+//------------------------------------------------------------------------
+// emitOutputA32DirectCall: Write a call to a method or helper, "bl <target>", or a jump to it for a tail call,
+// "b <target>".
+//
+// Arguments:
+//    dst  - where to write the instruction
+//    id   - the call (IF_T2_J3)
+//    code - the base encoding of the instruction
+//
+// Return Value:
+//    The size of the instruction.
+//
+// Notes:
+//    The target gets an ARM32_A32_BRANCH24 relocation, for which ILC writes R_ARM_CALL or R_ARM_JUMP24 or which it
+//    resolves in place. The target is an ILC handle, not an address that the call could be encoded with.
+//
+unsigned emitter::emitOutputA32DirectCall(BYTE* dst, instrDesc* id, code_t code)
+{
+    assert((id->idIns() == INS_bl) || (id->idIns() == INS_b));
+
+    BYTE* addr = id->idAddr()->iiaAddr;
+    noway_assert(addr != nullptr);
+
+    if (!id->idIsDspReloc())
+    {
+        NO_WAY("A32 direct call without a relocation");
+    }
+
+    unsigned size = emitOutputA32Instr(dst, code);
+    emitRecordRelocation(dst, addr, CorInfoReloc::ARM32_A32_BRANCH24);
+    return size;
 }
 
 //------------------------------------------------------------------------

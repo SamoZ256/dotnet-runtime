@@ -4892,8 +4892,6 @@ void emitter::emitIns_J_R(instruction ins, emitAttr attr, BasicBlock* dst, regNu
 
 void emitter::emitIns_Call(const EmitCallParams& params)
 {
-    NYI_ARMV6("Calls");
-
     /* Sanity check the arguments depending on callType */
 
     assert(params.callType < EC_COUNT);

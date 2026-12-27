@@ -502,6 +502,10 @@ protected:
     void genMov32RelocatableDataLabel(unsigned value, regNumber reg);
     void genMov32RelocatableImmediate(emitAttr size, BYTE* addr, regNumber reg);
 
+#ifdef TARGET_ARMV6
+    bool genCallPassesValueInR12(GenTreeCall* call);
+#endif
+
     bool genUsedPopToReturn; // True if we use the pop into PC to return,
                              // False if we didn't and must branch to LR to return.
 

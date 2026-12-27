@@ -4404,6 +4404,16 @@ bool Compiler::fgCanFastTailCall(GenTreeCall* callee, const char** failReason)
     }
 #endif
 
+#ifdef TARGET_ARMV6
+    // A jump that passes a value in r12 cannot be a B, since the linker's long branch veneer clobbers r12, and
+    // no other register is certain to be free for its target after the epilog.
+    if (callee->gtArgs.FindWellKnownArg(WellKnownArg::SecretStubParam) != nullptr)
+    {
+        reportFastTailCallDecision("Method with a secret stub argument cannot be fast tail called on ARMv6");
+        return false;
+    }
+#endif
+
     // Note on vararg methods:
     // If the caller is vararg method, we don't know the number of arguments passed by caller's caller.
     // But we can be sure that in-coming arg area of vararg caller would be sufficient to hold its
