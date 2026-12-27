@@ -393,6 +393,11 @@ namespace Internal.JitInterface
                         _lastException.Throw();
                     }
 #endif
+                    else if (_compilation.TypeSystemContext.Target.IsArmV6 && _lastException.SourceException is CodeGenerationFailedException)
+                    {
+                        // allocMem failed the method because the JIT restarted it.
+                        _lastException.Throw();
+                    }
                     else
                     {
                         // This is just a bug somewhere.
@@ -4429,6 +4434,13 @@ namespace Internal.JitInterface
 
         private void allocMem(ref AllocMemArgs args)
         {
+            if (_compilation.TypeSystemContext.Target.IsArmV6 && _code != null)
+            {
+                // After a failure, the JIT compiles the method again with MinOpts within the same compileMethod. The
+                // relocations and unwind info of code it had already emitted would be published with the new code.
+                throw new CodeGenerationFailedException(_methodCodeNode.Method, _jitAssertion ?? "the JIT restarted after it had begun to emit code");
+            }
+
             Span<AllocMemChunk> chunks = new Span<AllocMemChunk>(args.chunks, checked((int)args.chunksCount));
 
             uint roDataSize = 0;
