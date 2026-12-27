@@ -437,6 +437,16 @@ public sealed unsafe partial class CompileResult
                         }
                         wasRelocHandled = true;
                         break;
+
+                    case CorInfoReloc.ARM32_A32_BRANCH24:
+                        if (inSection)
+                        {
+                            // As for ARM32_THUMB_BRANCH24, hardcode the bottom bits of the target into the instruction.
+                            ulong target = tmp.target + (ulong)(long)(int)tmp.addlDelta;
+                            PutArmBranch24((uint*)address, (int)(target & 0x03FFFFFC));
+                        }
+                        wasRelocHandled = true;
+                        break;
                 }
             }
 

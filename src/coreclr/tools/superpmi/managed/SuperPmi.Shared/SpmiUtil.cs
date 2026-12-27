@@ -86,6 +86,10 @@ public static unsafe class SpmiUtil
         p[1] = (ushort)opcode1;
     }
 
+    // A32 B, BL and BLX (ARMv6): the offset from the instruction + 8, in words, in the low 24 bits.
+    public static void PutArmBranch24(uint* pCode, int offset)
+        => *pCode = (*pCode & 0xFF000000) | (uint)((offset >> 2) & 0x00FFFFFF);
+
     // Decodes arm64 mov / movk instructions, which the near differ uses to recognize addresses built by a
     // mov/movk sequence. For example:
     //    d29ff600 mov     x0, #65456

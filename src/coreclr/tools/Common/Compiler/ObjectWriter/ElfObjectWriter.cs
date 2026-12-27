@@ -207,6 +207,7 @@ namespace ILCompiler.ObjectWriter
                     IMAGE_REL_BASED_REL32 => 4,
                     IMAGE_REL_BASED_THUMB_BRANCH24 => 4,
                     IMAGE_REL_BASED_THUMB_MOV32_PCREL => 12,
+                    IMAGE_REL_BASED_ARM_BRANCH24 => 8,
                     _ => 0
                 };
 
@@ -251,6 +252,15 @@ namespace ILCompiler.ObjectWriter
                     if (relocType is IMAGE_REL_BASED_THUMB_BRANCH24 && (pData[3] & 0x40) != 0x40)
                     {
                         relocType = IMAGE_REL_ARM_JUMP24;
+                    }
+
+                    // An A32 unconditional BL or a BLX is a call (R_ARM_CALL). B, B<cond> and BL<cond> are
+                    // jumps (R_ARM_JUMP24), since linkers write R_ARM_CALL as an unconditional BL or BLX.
+                    // B<c>, BL<c> cccc 101L iiii iiii iiii iiii iiii iiii
+                    // BLX         1111 101H iiii iiii iiii iiii iiii iiii
+                    if (relocType is IMAGE_REL_BASED_ARM_BRANCH24 && (pData[3] == 0xEB || (pData[3] & 0xFE) == 0xFA))
+                    {
+                        relocType = IMAGE_REL_ARM_CALL;
                     }
                 }
             }
@@ -476,6 +486,8 @@ namespace ILCompiler.ObjectWriter
                         IMAGE_REL_BASED_THUMB_MOV32_PCREL => R_ARM_THM_MOVW_PREL_NC,
                         IMAGE_REL_BASED_THUMB_BRANCH24 => R_ARM_THM_CALL,
                         IMAGE_REL_ARM_JUMP24 => R_ARM_THM_JUMP24,
+                        IMAGE_REL_BASED_ARM_BRANCH24 => R_ARM_JUMP24,
+                        IMAGE_REL_ARM_CALL => R_ARM_CALL,
                         IMAGE_REL_ARM_PREL31 => R_ARM_PREL31,
                         _ => throw new NotSupportedException("Unknown relocation type: " + symbolicRelocation.Type)
                     };

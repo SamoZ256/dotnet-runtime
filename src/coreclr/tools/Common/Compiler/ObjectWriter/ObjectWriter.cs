@@ -204,7 +204,7 @@ namespace ILCompiler.ObjectWriter
         {
             if (!UsesSubsectionsViaSymbols &&
                 relocType is IMAGE_REL_BASED_REL32 or IMAGE_REL_BASED_RELPTR32 or IMAGE_REL_BASED_ARM64_BRANCH26
-                or IMAGE_REL_BASED_THUMB_BRANCH24 or IMAGE_REL_BASED_THUMB_MOV32_PCREL &&
+                or IMAGE_REL_BASED_THUMB_BRANCH24 or IMAGE_REL_BASED_THUMB_MOV32_PCREL or IMAGE_REL_BASED_ARM_BRANCH24 &&
                 _definedSymbols.TryGetValue(symbolName, out SymbolDefinition definedSymbol) &&
                 definedSymbol.SectionIndex == sectionIndex)
             {
@@ -224,6 +224,7 @@ namespace ILCompiler.ObjectWriter
                         IMAGE_REL_BASED_REL32 => 4,
                         IMAGE_REL_BASED_THUMB_BRANCH24 => 4,
                         IMAGE_REL_BASED_THUMB_MOV32_PCREL => 12,
+                        IMAGE_REL_BASED_ARM_BRANCH24 => 8,
                         _ => 0
                     };
 
@@ -232,7 +233,8 @@ namespace ILCompiler.ObjectWriter
                     adjustedAddend -= offset;
 
                     if ((relocType is IMAGE_REL_BASED_THUMB_BRANCH24 && !Relocation.FitsInThumb2BlRel24((int)adjustedAddend)) ||
-                        (relocType is IMAGE_REL_BASED_ARM64_BRANCH26 && !Relocation.FitsInArm64Rel28(adjustedAddend)))
+                        (relocType is IMAGE_REL_BASED_ARM64_BRANCH26 && !Relocation.FitsInArm64Rel28(adjustedAddend)) ||
+                        (relocType is IMAGE_REL_BASED_ARM_BRANCH24 && !Relocation.FitsInArmBranch24(adjustedAddend)))
                     {
                         EmitRelocation(sectionIndex, offset, data, relocType, symbolName, addend);
                     }

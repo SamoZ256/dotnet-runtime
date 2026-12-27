@@ -32,6 +32,7 @@ namespace ILCompiler.DependencyAnalysis
         IMAGE_REL_BASED_RISCV64_CALL_PLT     = 0x18,   // RiscV64: auipc + jalr
         IMAGE_REL_BASED_RISCV64_PCREL_I      = 0x19,   // RiscV64: auipc + I-type
         IMAGE_REL_BASED_RISCV64_PCREL_S      = 0x20,   // RiscV64: auipc + S-type
+        IMAGE_REL_BASED_ARM_BRANCH24         = 0x21,   // ARM (A32): B, BL, BLX
         IMAGE_REL_BASED_RELPTR32             = 0x7C,   // 32-bit relative address from byte starting reloc
                                                        // This is a special NGEN-specific relocation type
                                                        // for relative pointer (used to make NGen relocation
@@ -102,6 +103,9 @@ namespace ILCompiler.DependencyAnalysis
         // Windows arm64 TLS access
         IMAGE_REL_ARM64_TLS_SECREL_HIGH12A = 0x10F,  // ADD high 12-bit offset for tls
         IMAGE_REL_ARM64_TLS_SECREL_LOW12A  = 0x110,  // ADD low 12-bit offset for tls
+
+        // Linux arm32: the kind ElfObjectWriter selects for an A32 BL or BLX (R_ARM_CALL); IMAGE_REL_BASED_ARM_BRANCH24 otherwise becomes R_ARM_JUMP24
+        IMAGE_REL_ARM_CALL                   = 0x111,
 
         //
         // Relocations for R2R image production
@@ -443,6 +447,49 @@ namespace ILCompiler.DependencyAnalysis
             Debug.Assert(GetArm64Rel28(pCode) == imm28);
         }
 
+        //*****************************************************************************
+        //  Extract the PC-relative offset from an A32 B, BL or BLX instruction
+        //*****************************************************************************
+        private static unsafe int GetArmBranch24(uint* pCode)
+        {
+            uint branchInstr = *pCode;
+
+            // first shift 8 bits left to set the sign bit,
+            // then arithmetic shift right by 6 bits
+            int offset = ((int)(branchInstr << 8)) >> 6;
+
+            return offset;
+        }
+
+        //*****************************************************************************
+        // Returns whether the offset fits into an A32 B, BL or BLX instruction
+        //*****************************************************************************
+        public static bool FitsInArmBranch24(long offset)
+        {
+            return (offset >= -0x02000000L) && (offset < 0x02000000L) && ((offset & 0x3) == 0);
+        }
+
+        //*****************************************************************************
+        //  Deposit the PC-relative offset into an A32 B, BL or BLX instruction. The
+        //  offset is relative to the address of the instruction + 8.
+        //*****************************************************************************
+        private static unsafe void PutArmBranch24(uint* pCode, long offset)
+        {
+            // Verify that we got a valid offset
+            Debug.Assert(FitsInArmBranch24(offset));
+
+            uint branchInstr = *pCode;
+
+            Debug.Assert((branchInstr & 0x0E000000) == 0x0A000000);  // Must be B, BL or BLX
+
+            branchInstr &= 0xFF000000;       // keep bits 31-24
+            branchInstr |= (uint)((offset >> 2) & 0x00FFFFFFU);
+
+            *pCode = branchInstr;          // write the assembled instruction
+
+            Debug.Assert(GetArmBranch24(pCode) == offset);
+        }
+
         private static unsafe int GetLoongArch64PC12(uint* pCode)
         {
             uint pcInstr = *pCode;
@@ -649,6 +696,9 @@ namespace ILCompiler.DependencyAnalysis
                 case RelocType.IMAGE_REL_BASED_ARM64_BRANCH26:
                     PutArm64Rel28((uint*)location, value);
                     break;
+                case RelocType.IMAGE_REL_BASED_ARM_BRANCH24:
+                    PutArmBranch24((uint*)location, value);
+                    break;
                 case RelocType.IMAGE_REL_BASED_ARM64_PAGEBASE_REL21:
                 case RelocType.IMAGE_REL_AARCH64_TLSDESC_ADR_PAGE21:
                     PutArm64Rel21((uint*)location, (int)value);
@@ -765,6 +815,7 @@ namespace ILCompiler.DependencyAnalysis
                 RelocType.IMAGE_REL_BASED_THUMB_MOV32_PCREL => 8,
                 RelocType.IMAGE_REL_BASED_THUMB_BRANCH24 => 4,
                 RelocType.IMAGE_REL_BASED_ARM64_BRANCH26 => 4,
+                RelocType.IMAGE_REL_BASED_ARM_BRANCH24 => 4,
                 RelocType.IMAGE_REL_BASED_LOONGARCH64_PC => 8,
                 RelocType.IMAGE_REL_BASED_LOONGARCH64_JIR => 8,
                 RelocType.IMAGE_REL_BASED_RISCV64_CALL_PLT => 8,
@@ -863,6 +914,8 @@ namespace ILCompiler.DependencyAnalysis
                     return (long)GetThumb2BlRel24((ushort*)location);
                 case RelocType.IMAGE_REL_BASED_ARM64_BRANCH26:
                     return (long)GetArm64Rel28((uint*)location);
+                case RelocType.IMAGE_REL_BASED_ARM_BRANCH24:
+                    return (long)GetArmBranch24((uint*)location);
                 case RelocType.IMAGE_REL_BASED_ARM64_PAGEBASE_REL21:
                     return GetArm64Rel21((uint*)location);
                 case RelocType.IMAGE_REL_BASED_ARM64_PAGEOFFSET_12A:

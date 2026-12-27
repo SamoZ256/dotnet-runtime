@@ -106,6 +106,7 @@ namespace ILCompiler.ObjectWriter
                     RelocType.IMAGE_REL_BASED_THUMB_BRANCH24 or
                     RelocType.IMAGE_REL_BASED_THUMB_MOV32_PCREL or
                     RelocType.IMAGE_REL_BASED_ARM64_BRANCH26 or
+                    RelocType.IMAGE_REL_BASED_ARM_BRANCH24 or
                     RelocType.IMAGE_REL_BASED_LOONGARCH64_PC or
                     RelocType.IMAGE_REL_BASED_LOONGARCH64_JIR or
                     RelocType.IMAGE_REL_BASED_RISCV64_CALL_PLT or
@@ -137,6 +138,7 @@ namespace ILCompiler.ObjectWriter
                     RelocType.IMAGE_REL_AARCH64_TLSLE_ADD_TPREL_LO12_NC or
                     RelocType.IMAGE_REL_ARM_PREL31 or
                     RelocType.IMAGE_REL_ARM_JUMP24 or
+                    RelocType.IMAGE_REL_ARM_CALL or
                     RelocType.IMAGE_REL_ARM64_TLS_SECREL_HIGH12A or
                     RelocType.IMAGE_REL_ARM64_TLS_SECREL_LOW12A or
                     RelocType.IMAGE_REL_SYMBOL_SIZE or

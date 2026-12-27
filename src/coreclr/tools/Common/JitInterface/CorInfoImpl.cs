@@ -4757,6 +4757,23 @@ namespace Internal.JitInterface
 
         // Translates relocation type constants used by JIT to RelocType enumeration
         private RelocType GetRelocType(CorInfoReloc reloc)
+        {
+            if (_compilation.TypeSystemContext.Target.IsArmV6)
+            {
+                // ARMv6 code is A32, which the Thumb-2 relocations would corrupt.
+                return reloc switch
+                {
+                    CorInfoReloc.ARM32_A32_BRANCH24 => RelocType.IMAGE_REL_BASED_ARM_BRANCH24,
+                    CorInfoReloc.ARM32_THUMB_BRANCH24 or CorInfoReloc.ARM32_THUMB_MOV32 or CorInfoReloc.ARM32_THUMB_MOV32_PCREL
+                        => throw new NotSupportedException("Thumb-2 relocation type for an ARMv6 target: " + reloc),
+                    _ => GetRelocTypeCommon(reloc),
+                };
+            }
+
+            return GetRelocTypeCommon(reloc);
+        }
+
+        private RelocType GetRelocTypeCommon(CorInfoReloc reloc)
             => reloc switch
             {
                 CorInfoReloc.DIRECT => PointerSize == 8 ? RelocType.IMAGE_REL_BASED_DIR64 : RelocType.IMAGE_REL_BASED_HIGHLOW,
