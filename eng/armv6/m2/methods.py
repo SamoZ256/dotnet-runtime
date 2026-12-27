@@ -14,11 +14,15 @@ must fail it too. In armv7 mode, where the JIT is the Thumb-2 one for --targetar
 everything must compile. 'skip:' rows are not compiled. Each compiled method must:
   - be the method the manifest names, with its signature;
   - report optimized code with -O and MinOpts code without it;
-  - be relocation-free if it is 'ok' at its level, with the same bytes in the ILC object as
-    in JitRawHexCode;
+  - have the same bytes in the ILC object as in JitRawHexCode, apart from relocated words;
+    armv7 methods that are 'ok' at their level must be relocation-free, and armv6 methods may
+    only have the relocations of ARMv6 code: R_ARM_REL32 at the literal word of an address load
+    (ldr Rd, [pc, #4]; add Rd, pc, Rd; b .+8; .word), R_ARM_CALL at an unconditional BL and
+    R_ARM_JUMP24 at B, B<cond> and BL<cond>;
   - decode completely (armv6: A32 for ARM1176 with VFPv2; armv7: Thumb-2) and reassemble
-    to the same bytes;
-  - armv6 only: pass the ISA gate, wrapped as .inst words;
+    to the same bytes, with the literal words of address loads taken as data;
+  - armv6 only: pass the ISA gate with --relocations armv6, wrapped as .inst words, the
+    literal words as data, and their relocations;
   - match the JIT's disassembly: same offsets, code bytes and mnemonics after normalization;
   - have every GC and CFI offset on an instruction boundary within the method (armv6: a
     multiple of 4), and CFA adjustments that match the decoded push, vpush and sub sp;
@@ -176,6 +180,66 @@ def cfi_ops(text):
     return ops
 
 
+# ---- Literals and relocations ----------------------------------------------------------
+
+R_ARM_REL32, R_ARM_CALL, R_ARM_JUMP24 = 3, 28, 29
+RELOCATION_NAMES = {R_ARM_REL32: "R_ARM_REL32", R_ARM_CALL: "R_ARM_CALL", R_ARM_JUMP24: "R_ARM_JUMP24"}
+
+
+def word_at(code, offset):
+    return int.from_bytes(code[offset:offset + 4], "little")
+
+
+def literal_offsets(instructions, code):
+    """The offsets of the literal words of the ARMv6 JIT's address loads, which the JIT lists as '.word':
+    'ldr Rd, [pc, #4]; add Rd, pc, Rd; b .+8' followed by the word. Returns (offsets, problems)."""
+    offsets, problems = set(), []
+    for i in instructions:
+        if i["mnemonic"] != ".word":
+            continue
+        offset = i["offset"]
+        if offset < 12 or offset % 4:
+            problems.append(f"0x{offset:x}: a literal word without its address load")
+            continue
+        ldr, add, branch = (word_at(code, offset - d) for d in (12, 8, 4))
+        rd = (ldr >> 12) & 0xF
+        if ldr & 0xFFFF0FFF != 0xE59F0004 or add != (0xE08F0000 | rd << 12 | rd) or branch != 0xEA000000:
+            problems.append(f"0x{offset:x}: a literal word after {ldr:08x} {add:08x} {branch:08x}, not an address load")
+            continue
+        offsets.add(offset)
+    return offsets, problems
+
+
+def check_relocations(code, object_code, relocations, literals):
+    """Problems with the relocations of an ARMv6 method and with the object bytes they explain."""
+    problems = []
+    relocated = {}
+    for offset, kind in relocations:
+        name = RELOCATION_NAMES.get(kind, f"relocation type {kind}")
+        word = word_at(code, offset) if offset + 4 <= len(code) else None
+        if offset in relocated:
+            problems.append(f"0x{offset:x}: two relocations")
+        relocated[offset] = kind
+        if kind == R_ARM_REL32:
+            if offset not in literals:
+                problems.append(f"0x{offset:x}: {name} at a word that is not the literal of an address load")
+        elif kind in (R_ARM_CALL, R_ARM_JUMP24):
+            if word is None or (word >> 25) & 0x7 != 0x5 or word >> 28 == 0xF:
+                problems.append(f"0x{offset:x}: {name} at {word or 0:08x}, which is not a B or BL")
+            elif (kind == R_ARM_CALL) != (word >> 24 == 0xEB):
+                problems.append(f"0x{offset:x}: {name} at {word:08x}; only an unconditional BL takes R_ARM_CALL")
+            elif word_at(object_code, offset) >> 24 != word >> 24:
+                problems.append(f"0x{offset:x}: the object holds {word_at(object_code, offset):08x} for {word:08x}")
+        else:
+            problems.append(f"0x{offset:x}: {name}, which ARMv6 code does not use")
+    # A literal whose target is in the method's own section is resolved in place, without a relocation.
+    for offset in range(0, len(code) - len(code) % 4, 4):
+        if offset not in relocated and offset not in literals and word_at(code, offset) != word_at(object_code, offset):
+            problems.append(f"0x{offset:x}: the object holds {word_at(object_code, offset):08x}, JitRawHexCode "
+                            f"{word_at(code, offset):08x}")
+    return problems
+
+
 # ---- Decoding -------------------------------------------------------------------------
 
 ENCODING = re.compile(r"^\s*(.*?)\s*@ encoding: \[([^\]]*)\]")
@@ -193,22 +257,35 @@ def mc_listing(output):
     return result
 
 
-def decode(code, mode):
+# An A32 NOP, which stands in for a literal word while the instructions around it are decoded.
+A32_NOP = 0xE320F000
+
+
+def decode(code, mode, literals=frozenset()):
+    """Decodes the code with llvm-mc. Literal words are listed as data ('.word'), not decoded."""
     cfg = MODES[mode]
+    decoded = bytearray(code)
+    for offset in literals:
+        decoded[offset:offset + 4] = A32_NOP.to_bytes(4, "little")
     rc, out, err = run(["llvm-mc", "--disassemble", "-show-encoding", *cfg["triple"]],
-                       stdin=" ".join(f"0x{b:02x}" for b in code) + "\n")
+                       stdin=" ".join(f"0x{b:02x}" for b in decoded) + "\n")
     problems = [line.strip() for line in err.splitlines() if "warning" in line or "error" in line]
     if rc != 0 and not problems:
         problems.append(f"llvm-mc exited with status {rc}")
     instructions, offset = [], 0
     for text, encoding in mc_listing(out):
-        instructions.append({"offset": offset, "bytes": encoding, "text": text})
+        if offset in literals:
+            instructions.append({"offset": offset, "bytes": code[offset:offset + 4],
+                                 "text": f".word 0x{word_at(code, offset):08x}", "data": True})
+        else:
+            instructions.append({"offset": offset, "bytes": encoding, "text": text})
         offset += len(encoding)
     return instructions, problems
 
 
 def reassemble(instructions, mode):
     cfg = MODES[mode]
+    instructions = [i for i in instructions if not i.get("data")]
     source = ".syntax unified\n" + cfg["directive"] + "\n" + "".join(i["text"] + "\n" for i in instructions)
     rc, out, err = run(["llvm-mc", "-show-encoding", *cfg["triple"]], stdin=source)
     listing = mc_listing(out)
@@ -224,10 +301,17 @@ def reassemble(instructions, mode):
     return problems
 
 
-def wrap_for_gate(code, path):
-    source = ".syntax unified\n.arm\n.text\n" + "".join(
-        f".inst 0x{int.from_bytes(code[i:i + 4], 'little'):08x}\n" for i in range(0, len(code) - len(code) % 4, 4))
-    rc, _, err = run(["llvm-mc", "-filetype=obj", *MODES["armv6"]["triple"], "-o", path], stdin=source)
+def wrap_for_gate(code, path, literals=frozenset(), relocations=()):
+    """Writes the code to an object for the ISA gate: instructions as .inst, literal words as data, and the
+    relocations of the method against an undefined symbol."""
+    kinds = dict(relocations)
+    lines = [".syntax unified", ".arm", ".text"]
+    for offset in range(0, len(code) - len(code) % 4, 4):
+        if offset in kinds:
+            lines.append(f".reloc ., {RELOCATION_NAMES.get(kinds[offset], kinds[offset])}, target")
+        lines.append(f"{'.word' if offset in literals else '.inst'} 0x{word_at(code, offset):08x}")
+    rc, _, err = run(["llvm-mc", "-filetype=obj", *MODES["armv6"]["triple"], "-o", path],
+                     stdin="\n".join(lines) + "\n")
     return None if rc == 0 else err.strip() or f"llvm-mc exited with status {rc}"
 
 
@@ -347,7 +431,8 @@ def check_cfi(text, decoded):
 # ---- ELF ------------------------------------------------------------------------------
 
 def method_in_object(gate, path):
-    """(code bytes, relocation count) of the single managed method in an ILC object."""
+    """(code bytes, relocations) of the single managed method in an ILC object; the relocations as
+    (offset in the method, type)."""
     with open(path, "rb") as f:
         elf = gate.Elf(memoryview(f.read()))
     candidates = []
@@ -362,7 +447,7 @@ def method_in_object(gate, path):
     sym, section = candidates[0]
     start = (sym.value & ~1)
     code = bytes(elf.contents(section)[start:start + sym.size])
-    relocations = 0
+    relocations = []
     for rel in elf.find(gate.SHT_REL) + elf.find(gate.SHT_RELA):
         if rel.info != section.index:
             continue
@@ -371,8 +456,8 @@ def method_in_object(gate, path):
         for i in range(0, len(data), entry):
             r_offset = int.from_bytes(data[i:i + 4], "little")
             if start <= r_offset < start + sym.size:
-                relocations += 1
-    return code, relocations
+                relocations.append((r_offset - start, data[i + 4]))
+    return code, sorted(relocations)
 
 
 # ---- One method -----------------------------------------------------------------------
@@ -476,18 +561,26 @@ def check_method(ctx, row, opt):
     if len(code) % MODES[mode]["align"]:
         errors.append(f"code size {len(code)} is not a multiple of {MODES[mode]['align']}")
 
+    literals, problems = literal_offsets(instructions, code) if mode == "armv6" else (set(), [])
+    errors += [f"literal: {p}" for p in problems]
+    result["literals"] = len(literals)
+    relocations = []
     try:
         object_code, relocations = method_in_object(ctx.gate, os.path.join(workdir, "checked.o"))
-        result["relocations"] = relocations
-        if status == "ok":
-            if relocations:
-                errors.append(f"{relocations} relocations in an 'ok' method")
-            elif object_code != code:
+        result["relocations"] = [[offset, RELOCATION_NAMES.get(kind, kind)] for offset, kind in relocations]
+        if mode == "armv7":
+            if status == "ok" and relocations:
+                errors.append(f"{len(relocations)} relocations in an 'ok' method")
+            elif status == "ok" and object_code != code:
                 errors.append("the ILC object holds other bytes than JitRawHexCode")
+        elif len(object_code) != len(code):
+            errors.append(f"the ILC object holds {len(object_code)} bytes, JitRawHexCode {len(code)}")
+        else:
+            errors += [f"relocation: {p}" for p in check_relocations(code, object_code, relocations, literals)]
     except ValueError as e:
         errors.append(str(e))
 
-    decoded, problems = decode(code, mode)
+    decoded, problems = decode(code, mode, literals)
     result["instructions"] = len(decoded)
     errors += [f"decode: {p}" for p in problems]
     if sum(len(i["bytes"]) for i in decoded) != len(code):
@@ -500,7 +593,7 @@ def check_method(ctx, row, opt):
         f.writelines(f"{i['offset']:06x}  {i['bytes'][::-1].hex()}  {i['text']}\n" for i in decoded)
 
     if mode == "armv6" and not len(code) % 4:
-        problem = wrap_for_gate(code, os.path.join(workdir, "gate.o"))
+        problem = wrap_for_gate(code, os.path.join(workdir, "gate.o"), literals, relocations)
         if problem:
             errors.append(f"wrapping for the ISA gate: {problem}")
 
@@ -518,6 +611,9 @@ def check_method(ctx, row, opt):
                               f"the code has {actual.hex()}")
         elif d is None or len(d["bytes"]) != len(i["bytes"]):
             mismatches.append(f"0x{i['offset']:x} {i['mnemonic']}: not an instruction of the same size in the decoded code")
+        elif d.get("data") or i["mnemonic"] == ".word":
+            if not d.get("data") or i["mnemonic"] != ".word":
+                mismatches.append(f"0x{i['offset']:x}: JIT '{i['mnemonic']} {i['operands']}' vs '{d['text']}'")
         elif not same_mnemonic(i["mnemonic"], d["text"], mode):
             mismatches.append(f"0x{i['offset']:x} JIT '{i['mnemonic']} {i['operands']}' vs '{d['text']}'")
     if len(instructions) != len(decoded):
@@ -528,7 +624,7 @@ def check_method(ctx, row, opt):
     if len(mismatches) > 10:
         errors.append(f"disasm: {len(mismatches) - 10} more mismatches")
 
-    boundaries = {i["offset"] for i in decoded} | {len(code)}
+    boundaries = {i["offset"] for i in decoded if not i.get("data")} | {len(code)}
     for what, offset in offsets_to_check(text):
         if offset not in boundaries or offset % MODES[mode]["align"]:
             errors.append(f"{what} offset 0x{offset:x} is not an instruction boundary")
@@ -560,7 +656,8 @@ def run_gate(ctx, results):
     if not paths:
         return
     report = os.path.join(ctx.args.out, "isa-gate.json")
-    rc, out, err = run([sys.executable, ctx.args.gate, "--quiet", "--json", report, *paths], timeout=3600)
+    rc, out, err = run([sys.executable, ctx.args.gate, "--quiet", "--relocations", "armv6", "--json", report, *paths],
+                       timeout=3600)
     if rc not in (0, 1) or not os.path.exists(report):
         for r in paths.values():
             r["errors"].append(f"ISA gate failed to run (exit status {rc}): {err.strip()[:200]}")

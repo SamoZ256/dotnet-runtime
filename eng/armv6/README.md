@@ -231,13 +231,16 @@ other architectures (`clr.alljitscommunity`), among them `clrjit_unix_armv6_<hos
 JIT built with `TARGET_ARMV6`, and the ARMv7 JIT `clrjit_universal_arm_<host>`. Keep these
 artifacts apart from a host build of ILC, which packages every cross JIT it finds.
 
-The ARMv6 JIT emits A32 code for ARM1176 with VFPv2. It compiles relocation-free code only:
-everything that needs a relocation, a call, a helper or a later milestone (statics, switches,
-funclets, stack probes, GS cookies, barriers) fails the compile in Release and Checked builds
-with `NYI_ARMV6: <what>`. The JITs are loaded with `--jitpath` by the ILC of a linux-arm build
-(`build-runtime.sh armv7`, Release) of the same commit, since the JIT-EE interface changes, in
-`artifacts/bin` or in the `artifacts/bin` that `LINUX_ARM_BIN` names; its NativeAOT SDK and
-framework are the references. ILC compiles for the ARMv6 JIT with `--targetarch:armv6`, which
+The ARMv6 JIT emits A32 code for ARM1176 with VFPv2. An address is loaded from an inline literal
+(`ldr Rd, [pc, #4]; add Rd, pc, Rd; b .+8; .word addr - .`, with a RELATIVE32 relocation that ILC
+writes as R_ARM_REL32), the address of a label in the method is computed from the PC with three
+ADD or SUB instructions, and calls are BL or B with the A32 branch relocation (R_ARM_CALL or
+R_ARM_JUMP24) or BLX and BX through a register. A call that passes a value in r12 never uses BL,
+since lld's long branch veneer clobbers r12. Everything that needs a later milestone fails the
+compile in Release and Checked builds with `NYI_ARMV6: <what>`. The JITs are loaded with
+`--jitpath` by the ILC of a linux-arm build (`build-runtime.sh armv7`, Release) of the same
+commit, since the JIT-EE interface changes, in `artifacts/bin` or in the `artifacts/bin` that
+`LINUX_ARM_BIN` names; its NativeAOT SDK and framework are the references. ILC compiles for the ARMv6 JIT with `--targetarch:armv6`, which
 sets the `CORJIT_FLAG_A32` that the ARMv6 JIT requires and the ARMv7 JIT rejects, and loads
 `clrjit_unix_armv6_<host>` from its own directory without `--jitpath`. For that target, ILC
 reports every method the JIT fails as error IL1005 with the reason, the Checked JIT's first
@@ -313,9 +316,10 @@ The corpus (`m2/corpus/build.sh`, in `/work/m2/corpus`) is:
   VFPv2 arithmetic and conversions;
 - `manifest.tsv`, `m2/corpus/bringup.tsv` followed by the generated rows: one row per method
   with its signature, its expected status and its input vectors (`m2/corpus/manifest.py`
-  describes the columns). `ok` methods must compile to relocation-free code. `nyi:<reason>`
-  ones must fail with one of the `NYI_ARMV6` messages that `manifest.py` lists for the reason,
-  and `nyi:<reason>/ok` ones only at MinOpts, because the optimizer removes the feature.
+  describes the columns). `ok` methods must compile, with no relocations but those of ARMv6
+  code. `nyi:<reason>` ones must fail with one of the `NYI_ARMV6` messages that `manifest.py`
+  lists for the reason, and `nyi:<reason>/ok` ones only at MinOpts, because the optimizer
+  removes the feature.
   `skip:<reason>` ones are not compiled: ILC's single-method mode cannot select them.
 
 The oracle, `m2/oracle/Oracle.cs`, runs on the runtime of the repository's SDK. It lists the
@@ -331,12 +335,16 @@ each of them is dumped despite `ulimit -c 0`; set the pattern to `core` first, a
 
 `m2/methods.sh --mode armv6|armv7 --jit CHECKED_JIT [--release-jit RELEASE_JIT]` compiles
 every row at MinOpts and with `-O` through ILC's single-method mode and checks each method
-(`m2/methods.py`): the expected status, optimized code with `-O`, no relocations, a complete
-decode by llvm-mc that reassembles to the same bytes, the ISA gate (armv6), the JIT's
-disassembly against the decoder's after normalizing the mnemonics, GC and CFI offsets on
+(`m2/methods.py`): the expected status, optimized code with `-O`, the same bytes in the ILC object
+apart from relocated words, relocations only at their places in ARMv6 code (R_ARM_REL32 at the
+literal word of an address load, R_ARM_CALL at an unconditional BL, R_ARM_JUMP24 at another
+branch) and none in ARMv7 code that is `ok`, a complete decode by llvm-mc that reassembles to the
+same bytes, with the literal words as data, the ISA gate with `--relocations armv6` (armv6), the
+JIT's disassembly against the decoder's after normalizing the mnemonics, GC and CFI offsets on
 instruction boundaries, CFA adjustments that match the prolog, and the same bytes from the
 Release JIT. `m2/exec/run.sh --mode armv6|armv7` maps the code of every method that compiles
-as `ok` into the C harness in `m2/exec`, calls it through `shim.S` with the AAPCS-VFP convention on
+as `ok` without relocations into the C harness in `m2/exec` (a method with relocations needs a
+link and is only reported), calls it through `shim.S` with the AAPCS-VFP convention on
 the oracle's vectors, and requires the oracle's results and preserved r4-r11, d8-d15, FPSCR
 control bits, sp and caller memory; a self-test first checks that the harness catches each of
 these faults. Results go to `/work/m2/methods/MODE` and `/work/m2/exec/MODE`.

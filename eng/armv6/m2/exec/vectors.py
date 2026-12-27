@@ -2,6 +2,10 @@
 """Turns the oracle's vectors into the execution harness's job file, and checks the
 harness's output against the oracle's results. Run through run.sh.
 
+The harness maps the JIT's code as it is, so it only runs methods without relocations. A method
+with relocations (calls, addresses) needs a link: it is listed in FILE.needs-link and reported,
+but not run here.
+
   vectors.py jobs --mode armv6|armv7 --manifest TSV --expected JSON --methods DIR --jobs FILE
   vectors.py compare --mode armv6|armv7 --manifest TSV --expected JSON --jobs FILE
                      --output HARNESS_OUTPUT --out DIR
@@ -146,12 +150,16 @@ def write_jobs(args):
     compiled = method_results(args.methods)
     thumb = 1 if args.mode == "armv7" else 0
     count = 0
+    needs_link = []
     with open(args.jobs, "w") as out:
         for row, opt in executable_methods(rows, expected):
             params, _ = manifest.parameters(row["signature"])
             r = compiled.get((row["id"], opt))
             path = os.path.join(args.methods, "rows", safe_name(row["id"]), opt, "checked.hex")
             if not r or not r.get("compiled") or not os.path.exists(path):
+                continue
+            if r.get("relocations"):
+                needs_link.append(f"{row['id']} {opt}\n")
                 continue
             with open(path) as f:
                 code = f.read().strip()
@@ -160,7 +168,9 @@ def write_jobs(args):
                 out.write(vector_line(i, params, v["args"]) + "\n")
             out.write("E\n")
             count += 1
-    print(f"{count} methods in {args.jobs}")
+    with open(args.jobs + ".needs-link", "w") as out:
+        out.writelines(needs_link)
+    print(f"{count} methods in {args.jobs}; {len(needs_link)} need a link")
 
 
 def same_value(actual, expected, t):
@@ -230,7 +240,12 @@ def compare(args):
         if r["vectors"] != wanted:
             r["errors"].append(f"{r['vectors']} of {wanted} vectors ran")
         r.pop("done", None)
-    missing = [(r["id"], opt) for r, opt in executable_methods(rows.values(), expected) if (r["id"], opt) not in jobs]
+    needs_link = set()
+    if os.path.exists(args.jobs + ".needs-link"):
+        with open(args.jobs + ".needs-link") as f:
+            needs_link = {tuple(line.split()) for line in f if line.strip()}
+    missing = [(r["id"], opt) for r, opt in executable_methods(rows.values(), expected)
+               if (r["id"], opt) not in jobs and (r["id"], opt) not in needs_link]
     os.makedirs(args.out, exist_ok=True)
     failed = 0
     with open(os.path.join(args.out, "results.jsonl"), "w") as f:
@@ -241,8 +256,12 @@ def compare(args):
         for id_, opt in missing:
             f.write(json.dumps({"id": id_, "opt": opt, "mode": args.mode, "result": "fail",
                                 "errors": ["not compiled, so not run"]}) + "\n")
+        for id_, opt in sorted(needs_link):
+            f.write(json.dumps({"id": id_, "opt": opt, "mode": args.mode, "result": "needs link",
+                                "errors": []}) + "\n")
     summary = {"mode": args.mode, "methods": len(results), "passed": len(results) - failed, "failed": failed,
-               "not_compiled": len(missing), "vectors": sum(r["vectors"] for r in results)}
+               "not_compiled": len(missing), "needs_link": len(needs_link),
+               "vectors": sum(r["vectors"] for r in results)}
     with open(os.path.join(args.out, "summary.json"), "w") as f:
         json.dump(summary, f, indent=1)
     for r in results:
@@ -251,7 +270,8 @@ def compare(args):
     for id_, opt in missing:
         print(f"FAIL {id_} {opt}: not compiled, so not run")
     print(f"{args.mode}: {summary['passed']} of {len(results)} methods matched the oracle on all "
-          f"{summary['vectors']} vectors; {len(missing)} 'ok' methods were not compiled")
+          f"{summary['vectors']} vectors; {len(missing)} 'ok' methods were not compiled, {len(needs_link)} "
+          f"have relocations and need a link")
     sys.exit(1 if failed or missing else 0)
 
 
