@@ -728,7 +728,9 @@ namespace ILCompiler.ObjectWriter
                 // Emit EABI attributes section
                 // (Addenda to, and Errata in, the ABI for the Arm Architecture, 2023Q3)
                 SectionWriter sectionWriter = GetOrCreateSection(ArmAttributesSection);
-                EabiAttributesBuilder attributesBuilder = new EabiAttributesBuilder(sectionWriter);
+                // ILC has written the size of the subsection without its tag for the other ARM
+                // targets, which GNU ld and lld accept; their objects stay as they are.
+                EabiAttributesBuilder attributesBuilder = new EabiAttributesBuilder(sectionWriter, countSubsectionTag: _nodeFactory.Target.IsArmV6);
                 attributesBuilder.StartSection("aeabi");
                 attributesBuilder.WriteAttribute(Tag_conformance, "2.09");
                 if (_nodeFactory.Target.IsArmV6)

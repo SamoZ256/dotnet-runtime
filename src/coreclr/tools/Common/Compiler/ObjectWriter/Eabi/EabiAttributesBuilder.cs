@@ -21,14 +21,19 @@ namespace ILCompiler.ObjectWriter
     internal sealed class EabiAttributesBuilder
     {
         private readonly SectionWriter _sectionWriter;
+        private readonly bool _countSubsectionTag;
         private long _sectionSizePosition;
         private byte[] _sectionSize;
+        private long _subsectionPosition;
         private long _subsectionSizePosition;
         private byte[] _subsectionSize;
 
-        public EabiAttributesBuilder(SectionWriter sectionWriter)
+        /// <param name="sectionWriter">The writer of the .ARM.attributes section.</param>
+        /// <param name="countSubsectionTag">Whether the size of the file subsection counts its tag, as the ABI requires.</param>
+        public EabiAttributesBuilder(SectionWriter sectionWriter, bool countSubsectionTag)
         {
             _sectionWriter = sectionWriter;
+            _countSubsectionTag = countSubsectionTag;
 
             // Version
             _sectionWriter.WriteByte(0x41);
@@ -45,6 +50,7 @@ namespace ILCompiler.ObjectWriter
 
             _sectionWriter.WriteUtf8String(vendor);
 
+            _subsectionPosition = _sectionWriter.Position;
             _sectionWriter.WriteByte((byte)Tag_File);
 
             _subsectionSizePosition = _sectionWriter.Position;
@@ -57,7 +63,8 @@ namespace ILCompiler.ObjectWriter
             Debug.Assert(_sectionSize is not null);
             Debug.Assert(_subsectionSize is not null);
 
-            BinaryPrimitives.WriteUInt32LittleEndian(_subsectionSize, (uint)(_sectionWriter.Position - _subsectionSizePosition));
+            long subsectionStart = _countSubsectionTag ? _subsectionPosition : _subsectionSizePosition;
+            BinaryPrimitives.WriteUInt32LittleEndian(_subsectionSize, (uint)(_sectionWriter.Position - subsectionStart));
             BinaryPrimitives.WriteUInt32LittleEndian(_sectionSize, (uint)(_sectionWriter.Position - _sectionSizePosition));
 
             _sectionSize = null;
