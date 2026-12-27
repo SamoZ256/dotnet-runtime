@@ -265,10 +265,10 @@ writes for that target are checked by `m3.sh ilc-objects` (M3).
 - `linux-arm` builds the linux-arm ILC (with its assemblies), NativeAOT SDK and framework
   (`build-runtime.sh armv7`, Release, which needs the armv7 sysroot) and copies them, with the
   static libraries of the framework's native code, to `LINUX_ARM_BIN` when that names another
-  directory. CI keeps that directory between runs, keyed by the managed sources and
-  `build-runtime.sh`. The build has no Source Link and maps source paths to `/_/`: ILC writes the
-  MVIDs and source paths of the framework into its objects, and with them two builds of the same
-  sources would only compile alike from the same commit and directory.
+  directory. CI keeps that directory between runs, keyed by the managed sources, `build-runtime.sh`
+  and `common.sh`, which stages it. The build has no Source Link and maps source paths to `/_/`:
+  ILC writes the MVIDs and source paths of the framework into its objects, and with them two builds
+  of the same sources would only compile alike from the same commit and directory.
 - `linux-arm-base` (`scripts/build-linux-arm-base.sh`) builds the same at the upstream commit in
   `upstream-base`, in a worktree, and copies it to `LINUX_ARM_BASE_BIN` (default
   `/work/linux-arm-base-bin`). CI keeps it per upstream commit, keyed with the dev image and the

@@ -1,10 +1,10 @@
 name: ARMv6
 
-# M1 (toolchain, sysroot and the armv6 native runtime) and M2 (the ARMv6 cross JIT) run for
-# every push. The M0 baseline
-# builds and tests the upstream host and linux-arm targets for an hour per job, so it runs
-# weekly and on request. Publishing the ARMv6 build sysroot (eng/armv6/sysroot) is started by
-# hand: it builds the recipe on both hosts and publishes it when both tarballs are identical.
+# M1 (toolchain, sysroot and the armv6 native runtime), M2 (the ARMv6 cross JIT) and M3 (ILC's
+# ARMv6 objects, linking and the apps) run for every push. The M0 baseline builds and tests the
+# upstream host and linux-arm targets for an hour per job, so it runs weekly and on request.
+# Publishing the ARMv6 build sysroot (eng/armv6/sysroot) is started by hand: it builds the recipe
+# on both hosts and publishes it when both tarballs are identical.
 on:
   push:
     branches: [armv6]
@@ -242,17 +242,133 @@ jobs:
       - name: Build dev image
         run: eng/armv6/dev.sh image && eng/armv6/dev.sh info
 
-      # The linux-arm ILC, NativeAOT SDK and framework that load the JITs under test change only
-      # with the managed code and the way they are built, so they are kept between runs.
+      # The linux-arm ILC, NativeAOT SDK and framework that load the JITs under test, with the
+      # native libraries that apps link, change only with the managed code and the way they are
+      # built and staged (stage_linux_arm in common.sh), so they are kept between runs. The m3 job
+      # uses the same cache.
       - name: Key the linux-arm build
         id: linux-arm
         shell: bash
         run: |
           sources="$(git ls-files -s -- src eng global.json ':!src/coreclr/jit' ':!eng/armv6')"
           [ -n "$sources" ]
-          build="$(git ls-files -s -- eng/armv6/Dockerfile eng/armv6/scripts/build-runtime.sh)"
+          build="$(git ls-files -s -- eng/armv6/Dockerfile eng/armv6/scripts/build-runtime.sh eng/armv6/scripts/common.sh)"
           inputs="$(printf '%s\n' "$sources" "$build" | sha256sum | cut -c1-16)"
-          echo "key=m2-linux-arm-${{ matrix.arch }}-$inputs" >> "$GITHUB_OUTPUT"
+          echo "key=linux-arm-${{ matrix.arch }}-$inputs" >> "$GITHUB_OUTPUT"
+          echo "path=$ARMV6_HOST_WORK/work/linux-arm-bin" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: linux-arm-cache
+        with:
+          path: ${{ steps.linux-arm.outputs.path }}
+          key: ${{ steps.linux-arm.outputs.key }}
+
+      - name: Build the linux-arm ILC and framework
+        if: steps.linux-arm-cache.outputs.cache-hit != 'true'
+        run: eng/armv6/dev.sh run env LINUX_ARM_BIN=/work/linux-arm-bin /kit/m2/m2.sh sysroot-armv7 linux-arm
+
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.linux-arm-cache.outputs.cache-hit != 'true'
+        with:
+          path: ${{ steps.linux-arm.outputs.path }}
+          key: ${{ steps.linux-arm.outputs.key }}
+
+      # aot-zero-diff runs in the m3 job, with the M3 apps as further inputs.
+      - name: Run M2 steps
+        run: >-
+          eng/armv6/dev.sh run env LINUX_ARM_BIN=/work/linux-arm-bin
+          /kit/m2/m2.sh build-armv6-jit-release build-armv6-jit-checked jit-defines sysroot-armv6 sysroot-armv7
+          corpus emitter-tests methods-armv6 exec-armv6 methods-armv7 exec-armv7 collect manifest
+
+      - name: Collect logs
+        if: always()
+        run: |
+          [ -n "${ARMV6_HOST_WORK:-}" ] || exit 0
+          sudo mkdir -p "$ARMV6_HOST_WORK/work/logs"
+          eng/armv6/dev.sh info | sudo tee "$ARMV6_HOST_WORK/work/logs/image.txt" > /dev/null || true
+          # The summaries and results of each step, without the per-method outputs.
+          (cd "$ARMV6_HOST_WORK/work" &&
+            sudo find m2 -maxdepth 3 -not -path '*/rows/*' -not -path 'm2/emitter/*/*' \
+              \( -name '*.json' -o -name '*.jsonl' -o -name '*.tsv' -o -name '*.txt' \)) > "$RUNNER_TEMP/m2-files.txt" || true
+          sudo tar -C "$ARMV6_HOST_WORK/work" --ignore-failed-read -czf "$RUNNER_TEMP/m2-logs.tar.gz" logs -T "$RUNNER_TEMP/m2-files.txt"
+          sudo chown "$(id -u)" "$RUNNER_TEMP/m2-logs.tar.gz"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: m2-${{ matrix.arch }}
+          path: ${{ runner.temp }}/m2-logs.tar.gz
+
+  m2-report:
+    if: always() && github.repository != 'dotnet/runtime'
+    needs: m2
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: m2-*
+          path: ${{ runner.temp }}/m2
+
+      - name: Compare hosts
+        run: eng/armv6/m2/report.sh "$RUNNER_TEMP/m2" >> "$GITHUB_STEP_SUMMARY"
+
+  m3:
+    if: github.repository != 'dotnet/runtime'
+    name: m3 (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    env:
+      BUILD_ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Prepare disk
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+          work="$HOME/armv6"
+          if mountpoint -q /mnt; then work=/mnt/armv6; fi
+          sudo mkdir -p "$work"
+          sudo chown "$(id -u):$(id -g)" "$work"
+          echo "ARMV6_HOST_WORK=$work" >> "$GITHUB_ENV"
+          df -h / "$work"
+
+      - name: Host facts
+        run: |
+          echo "Image: $ImageOS $ImageVersion"
+          lscpu
+          free -g
+
+      # As in the m2 job. A Checked JIT's assertion still ends ILC with a core dump where it
+      # compiles for linux-arm, as in the negative controls.
+      - name: Write core dumps to files
+        run: |
+          cat /proc/sys/kernel/core_pattern
+          echo core | sudo tee /proc/sys/kernel/core_pattern
+
+      - name: Build dev image
+        run: eng/armv6/dev.sh image && eng/armv6/dev.sh info
+
+      # The linux-arm build, as in the m2 job and in the same cache.
+      - name: Key the linux-arm build
+        id: linux-arm
+        shell: bash
+        run: |
+          sources="$(git ls-files -s -- src eng global.json ':!src/coreclr/jit' ':!eng/armv6')"
+          [ -n "$sources" ]
+          build="$(git ls-files -s -- eng/armv6/Dockerfile eng/armv6/scripts/build-runtime.sh eng/armv6/scripts/common.sh)"
+          inputs="$(printf '%s\n' "$sources" "$build" | sha256sum | cut -c1-16)"
+          echo "key=linux-arm-${{ matrix.arch }}-$inputs" >> "$GITHUB_OUTPUT"
           echo "path=$ARMV6_HOST_WORK/work/linux-arm-bin" >> "$GITHUB_OUTPUT"
 
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -280,7 +396,7 @@ jobs:
         run: |
           inputs="$(git ls-files -s -- eng/armv6/Dockerfile eng/armv6/scripts/build-runtime.sh \
             eng/armv6/scripts/build-linux-arm-base.sh | sha256sum | cut -c1-16)"
-          echo "key=m2-linux-arm-base-${{ matrix.arch }}-$(cat eng/armv6/upstream-base)-$inputs" >> "$GITHUB_OUTPUT"
+          echo "key=linux-arm-base-${{ matrix.arch }}-$(cat eng/armv6/upstream-base)-$inputs" >> "$GITHUB_OUTPUT"
           echo "path=$ARMV6_HOST_WORK/work/linux-arm-base-bin" >> "$GITHUB_OUTPUT"
 
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -303,11 +419,13 @@ jobs:
           path: ${{ steps.linux-arm-base.outputs.path }}
           key: ${{ steps.linux-arm-base.outputs.key }}
 
-      - name: Run M2 steps
+      - name: Run M3 steps
         run: >-
           eng/armv6/dev.sh run env LINUX_ARM_BIN=/work/linux-arm-bin LINUX_ARM_BASE_BIN=/work/linux-arm-base-bin
-          /kit/m2/m2.sh build-armv6-jit-release build-armv6-jit-checked jit-defines sysroot-armv6 sysroot-armv7
-          corpus aot-zero-diff emitter-tests methods-armv6 exec-armv6 methods-armv7 exec-armv7 collect manifest
+          /kit/m3/m3.sh sysroot-armv6 sysroot-armv7 toolchain-versions linker-conformance build-armv6-jit-release
+          build-armv6-jit-checked build-armv6-release build-armv6-checked stub-encodings corpus methods-armv6
+          ilc-objects apps-armv7 app-negatives app-stand-in corpus-runner-armv7 apps-armv6 census-armv6
+          corpus-runner-armv6 aot-zero-diff collect manifest
 
       - name: Collect logs
         if: always()
@@ -315,22 +433,23 @@ jobs:
           [ -n "${ARMV6_HOST_WORK:-}" ] || exit 0
           sudo mkdir -p "$ARMV6_HOST_WORK/work/logs"
           eng/armv6/dev.sh info | sudo tee "$ARMV6_HOST_WORK/work/logs/image.txt" > /dev/null || true
-          # The summaries and results of each step, without the per-method outputs.
+          # The summaries and results of each step and the manifest of the ARMv6 apps that m3-report
+          # compares, without the binaries, the per-method outputs and the census's compile logs.
           (cd "$ARMV6_HOST_WORK/work" &&
-            sudo find m2 aot-zero-diff -maxdepth 3 -not -path '*/rows/*' -not -path 'm2/emitter/*/*' \
-              \( -name '*.json' -o -name '*.jsonl' -o -name '*.tsv' -o -name '*.txt' \)) > "$RUNNER_TEMP/m2-files.txt" || true
-          sudo tar -C "$ARMV6_HOST_WORK/work" --ignore-failed-read -czf "$RUNNER_TEMP/m2-logs.tar.gz" logs -T "$RUNNER_TEMP/m2-files.txt"
-          sudo chown "$(id -u)" "$RUNNER_TEMP/m2-logs.tar.gz"
+            sudo find m2 m3 aot-zero-diff -maxdepth 4 -not -path '*/rows/*' -not -name expected.json \
+              \( -name '*.json' -o -name '*.jsonl' -o -name '*.tsv' -o -name '*.txt' -o -name '*.log' \)) > "$RUNNER_TEMP/m3-files.txt" || true
+          sudo tar -C "$ARMV6_HOST_WORK/work" --ignore-failed-read -czf "$RUNNER_TEMP/m3-logs.tar.gz" logs -T "$RUNNER_TEMP/m3-files.txt"
+          sudo chown "$(id -u)" "$RUNNER_TEMP/m3-logs.tar.gz"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: m2-${{ matrix.arch }}
-          path: ${{ runner.temp }}/m2-logs.tar.gz
+          name: m3-${{ matrix.arch }}
+          path: ${{ runner.temp }}/m3-logs.tar.gz
 
-  m2-report:
+  m3-report:
     if: always() && github.repository != 'dotnet/runtime'
-    needs: m2
+    needs: m3
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -338,11 +457,11 @@ jobs:
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: m2-*
-          path: ${{ runner.temp }}/m2
+          pattern: m3-*
+          path: ${{ runner.temp }}/m3
 
       - name: Compare hosts
-        run: eng/armv6/m2/report.sh "$RUNNER_TEMP/m2" >> "$GITHUB_STEP_SUMMARY"
+        run: eng/armv6/m3/report.sh "$RUNNER_TEMP/m3" >> "$GITHUB_STEP_SUMMARY"
 
   sysroot-build:
     if: github.repository != 'dotnet/runtime' && inputs.publish_sysroot
