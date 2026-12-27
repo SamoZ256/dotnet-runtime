@@ -229,7 +229,7 @@ checks below take the code bytes from the JIT.
 
 ```bash
 /kit/m2/m2.sh build-armv6-jit-release build-armv6-jit-checked jit-defines sysroot-armv6 sysroot-armv7 \
-  corpus jit-zero-diff emitter-tests methods-armv6 exec-armv6 methods-armv7 exec-armv7 manifest
+  corpus jit-zero-diff emitter-tests methods-armv6 exec-armv6 methods-armv7 exec-armv7 collect manifest
 ```
 
 - `build-armv6-jit-release` and `build-armv6-jit-checked` run `build-runtime.sh armv6-jit`.
@@ -237,6 +237,9 @@ checks below take the code bytes from the JIT.
   object of the ARMv6 JIT and of `gcinfo_unix_armv6` is compiled with `TARGET_ARMV6` and
   `TARGET_ARM`, and that no other object is, in particular none of the ARMv7 JIT.
 - `sysroot-armv6` and `sysroot-armv7` fetch the sysroots the execution harness runs with.
+- `linux-arm` builds the linux-arm ILC, NativeAOT SDK and framework (`build-runtime.sh armv7`,
+  Release, which needs the armv7 sysroot) and copies them to `LINUX_ARM_BIN` when that names
+  another directory. CI keeps that directory between runs, keyed by the managed sources.
 - `corpus` builds the method corpus and the oracle into `/work/m2`.
 - `jit-zero-diff` (`scripts/jit-zero-diff.sh`) shows that the ARMv7 JIT generates the same
   code as at the upstream commit in `upstream-base`. It builds `clrjit_universal_arm_<host>`
@@ -261,6 +264,9 @@ checks below take the code bytes from the JIT.
   check the code and run it on `arm1176`. `methods-armv7` and `exec-armv7` do the same with
   the ARMv7 JIT of the same build on `cortex-a7`, which compiles every row: the control of the
   checks, the harness and the oracle.
+- `collect` writes the code of every compiled corpus method to `/work/m2/compare/code-MODE.tsv`.
+  The `m2-report` CI job (`m2/report.sh`) requires the tables of the amd64 and arm64 hosts to
+  be identical.
 - `manifest` adds the JITs, ILC and the corpus manifest with their SHA-256 to the manifest of
   the run.
 

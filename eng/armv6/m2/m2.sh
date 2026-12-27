@@ -25,6 +25,28 @@ step_build_armv6_jit_checked() { CONFIG=Checked "$KIT/scripts/build-runtime.sh" 
 step_sysroot_armv6() { "$KIT/scripts/fetch-sysroot.sh" armv6; }
 step_sysroot_armv7() { "$KIT/scripts/fetch-sysroot.sh" armv7; }
 
+# Copies the linux-arm ILC, NativeAOT SDK and framework from the artifacts/bin SOURCE to DEST,
+# in the same layout, so that DEST can serve as LINUX_ARM_BIN.
+stage_linux_arm() {
+  local source="$1" dest="$2" path dirs
+  dirs=("$source"/microsoft.netcore.app.runtime.linux-arm/Release/runtimes/linux-arm/lib/net*)
+  for path in "coreclr/linux.arm.Release/$(host_arch)/ilc" coreclr/linux.arm.Release/aotsdk "${dirs[0]#"$source"/}"; do
+    [[ -d "$source/$path" ]] || die "No $path under $source"
+    mkdir -p "$dest/$path"
+    cp -a "$source/$path/." "$dest/$path/"
+  done
+  LINUX_ARM_BIN="$dest" linux_arm_ilc > /dev/null && LINUX_ARM_BIN="$dest" linux_arm_aotsdk > /dev/null &&
+    LINUX_ARM_BIN="$dest" linux_arm_framework > /dev/null
+}
+
+# Builds the linux-arm ILC, NativeAOT SDK and framework (build-runtime.sh armv7, Release),
+# and copies them to LINUX_ARM_BIN when that names another directory, which CI keeps between
+# runs. Needs the armv7 sysroot.
+step_linux_arm() {
+  CONFIG=Release "$KIT/scripts/build-runtime.sh" armv7 || return
+  [[ "$(realpath -m "$(linux_arm_bin)")" == "$(realpath -m "$BIN")" ]] || stage_linux_arm "$BIN" "$(linux_arm_bin)"
+}
+
 # In every configuration that was built.
 step_jit_defines() {
   local config commands checked=0 failed=0
@@ -61,6 +83,24 @@ step_exec_armv7() { "$KIT/m2/exec/run.sh" --mode armv7; }
 
 step_emitter_tests() {
   "$KIT/m2/emitter/run.sh" --jit "$(armv6_jit Checked)"
+}
+
+# The code of every compiled corpus method (id, optimization, bytes), for comparing the runs of
+# the two build hosts (m2/report.sh).
+step_collect() {
+  local mode rows found=0
+  mkdir -p "$M2/compare"
+  for mode in armv6 armv7; do
+    rows="$M2/methods/$mode/rows"
+    [[ -d "$rows" ]] || continue
+    (cd "$rows" && find . -name checked.hex | LC_ALL=C sort | while read -r hex; do
+      hex="${hex#./}"
+      printf '%s\t%s\t%s\n' "${hex%%/*}" "$(basename "$(dirname "$hex")")" "$(tr -d '[:space:]' < "$hex")"
+    done) > "$M2/compare/code-$mode.tsv"
+    echo "$mode: $(wc -l < "$M2/compare/code-$mode.tsv") compiled methods"
+    found=1
+  done
+  [[ "$found" -eq 1 ]] || die "No corpus results under $M2/methods; run the methods steps first"
 }
 
 step_manifest() {
