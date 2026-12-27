@@ -1698,6 +1698,14 @@ void emitter::emitIns_R(instruction ins, emitAttr attr, regNumber reg)
             fmt = IF_T2_E2;
             break;
 
+#ifdef TARGET_ARMV6
+        case INS_dmb:
+            // The A32 barrier takes a register that holds zero instead of a barrier option.
+            assert(size == EA_4BYTE);
+            fmt = IF_T2_E2;
+            break;
+#endif // TARGET_ARMV6
+
         case INS_bx:
             assert(size == EA_PTRSIZE);
             fmt = IF_T1_D1;

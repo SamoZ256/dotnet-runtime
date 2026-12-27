@@ -2225,8 +2225,6 @@ regMaskTP CodeGen::genPrespilledUnmappedRegs()
 //
 void CodeGen::instGen_MemoryBarrier(BarrierKind barrierKind)
 {
-    NYI_ARMV6("Memory barrier");
-
 #ifdef DEBUG
     if (JitConfig.JitNoMemoryBarriers() == 1)
     {
@@ -2238,12 +2236,25 @@ void CodeGen::instGen_MemoryBarrier(BarrierKind barrierKind)
     // and there were no memory accesses in-between them
     if ((GetEmitter()->emitLastMemBarrier != nullptr) && m_compiler->opts.OptimizationEnabled())
     {
+#ifdef TARGET_ARMV6
+        assert(GetEmitter()->emitLastMemBarrier->idReg1() == REG_OPT_RSVD);
+#else
         assert(GetEmitter()->emitLastMemBarrier->idSmallCns() == INS_BARRIER_SY);
+#endif
     }
     else
     {
+#ifdef TARGET_ARMV6
+        // ARMv6 has no DMB: its barrier is a CP15 operation that takes a register holding zero. LSRA reserves
+        // REG_OPT_RSVD in methods with barriers (see Lowering::AfterLowerBlocks). Where it also forms large frame
+        // offsets, it is only set right before the access that uses it, so it never holds a value across a barrier.
+        regNumber zeroReg = rsGetRsvdReg();
+        instGen_Set_Reg_To_Zero(EA_4BYTE, zeroReg, INS_FLAGS_NOT_SET);
+        GetEmitter()->emitIns_R(INS_dmb, EA_4BYTE, zeroReg);
+#else
         // ARM has only full barriers, so all barriers need to be emitted as full.
         GetEmitter()->emitIns_I(INS_dmb, EA_4BYTE, INS_BARRIER_SY);
+#endif
     }
 }
 

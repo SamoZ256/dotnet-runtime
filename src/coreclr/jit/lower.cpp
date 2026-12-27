@@ -9794,6 +9794,24 @@ void Lowering::LowerBlock(BasicBlock* block)
 //
 void Lowering::AfterLowerBlocks()
 {
+#ifdef TARGET_ARMV6
+    // The ARMv6 memory barrier needs a register that holds zero (see CodeGen::instGen_MemoryBarrier), which
+    // LSRA can only reserve for the whole method, before it builds the intervals.
+    for (BasicBlock* const block : m_compiler->Blocks())
+    {
+        for (GenTree* node : LIR::AsRange(block))
+        {
+            if (node->OperIs(GT_MEMORYBARRIER) ||
+                (node->OperIs(GT_IND, GT_STORE_BLK) && node->AsIndir()->IsVolatile()) ||
+                (node->OperIs(GT_STOREIND) && node->AsStoreInd()->IsVolatile() &&
+                 !m_compiler->codeGen->gcInfo.gcIsWriteBarrierStoreIndNode(node->AsStoreInd())))
+            {
+                m_compiler->compMemoryBarrierUsed = true;
+                return;
+            }
+        }
+    }
+#endif // TARGET_ARMV6
 }
 #endif // !TARGET_WASMARCH
 

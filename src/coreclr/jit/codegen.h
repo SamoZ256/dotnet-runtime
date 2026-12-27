@@ -641,6 +641,7 @@ protected:
     void genArmV6EmitterUnitTestsLabel(unsigned start);
     void genArmV6EmitterUnitTestsCall(unsigned start);
     void genArmV6EmitterUnitTestsExcl(unsigned start);
+    void genArmV6EmitterUnitTestsBarrier(unsigned start);
     void genArmV6EmitterUnitTestsVfp(unsigned start);
     void genArmV6EmitterUnitTestsFuzz(unsigned start);
     void genArmV6EmitterUnitTestsPredicates();

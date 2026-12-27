@@ -922,6 +922,7 @@ void CodeGen::genArmV6EmitterUnitTests(const char* sections)
         {"label", &CodeGen::genArmV6EmitterUnitTestsLabel},
         {"call", &CodeGen::genArmV6EmitterUnitTestsCall},
         {"excl", &CodeGen::genArmV6EmitterUnitTestsExcl},
+        {"barrier", &CodeGen::genArmV6EmitterUnitTestsBarrier},
         {"vfp", &CodeGen::genArmV6EmitterUnitTestsVfp},
         {"fuzz", &CodeGen::genArmV6EmitterUnitTestsFuzz},
     };
@@ -1792,6 +1793,31 @@ void CodeGen::genArmV6EmitterUnitTestsExcl(unsigned start)
 }
 
 //------------------------------------------------------------------------
+// genArmV6EmitterUnitTestsBarrier: The data memory barrier, which ARMv6 has as a CP15 operation on a register
+// that holds zero. The test method is compiled with MinOpts, which reserves that register and keeps consecutive
+// barriers.
+//
+void CodeGen::genArmV6EmitterUnitTestsBarrier(unsigned start)
+{
+    emitter*   theEmitter = GetEmitter();
+    A32TestLog log(theEmitter, start);
+
+    for (int i = 0; i < 2; i++)
+    {
+        instGen_MemoryBarrier();
+        unsigned first = log.Emitted(2);
+        log.Record(first, "mov r10, #0");
+        log.Record(first + 1, "mcr p15, 0, r10, c7, c10, 5");
+    }
+
+    for (regNumber reg : a32Regs)
+    {
+        theEmitter->emitIns_R(INS_dmb, EA_4BYTE, reg);
+        log.Expect("mcr p15, 0, %s, c7, c10, 5", a32RegName(reg));
+    }
+}
+
+//------------------------------------------------------------------------
 // genArmV6EmitterUnitTestsVfp: VFPv2 instructions on s0-s31 and d0-d15.
 //
 void CodeGen::genArmV6EmitterUnitTestsVfp(unsigned start)
@@ -2349,7 +2375,9 @@ void CodeGen::genArmV6EmitterUnitTestsNegative(const char* sections)
         {"neg-mls", [](CodeGen*, emitter* emit) {
             emit->emitIns_R_R_R_R(INS_mls, EA_4BYTE, REG_R0, REG_R1, REG_R2, REG_R3); }},
         {"neg-dmb", [](CodeGen*, emitter* emit) { emit->emitIns_I(INS_dmb, EA_4BYTE, INS_BARRIER_SY); }},
-        {"neg-memory-barrier", [](CodeGen* codeGen, emitter*) { codeGen->instGen_MemoryBarrier(); }},
+        {"neg-barrier-unreserved", [](CodeGen* codeGen, emitter*) {
+            codeGen->regSet.rsMaskResvd &= ~RBM_OPT_RSVD;
+            codeGen->instGen_MemoryBarrier(); }},
         {"neg-cbz", [](CodeGen* codeGen, emitter* emit) {
             emit->emitIns_J_R(INS_cbz, EA_4BYTE, codeGen->genCreateTempLabel(), REG_R0); }},
         {"neg-cbnz", [](CodeGen* codeGen, emitter* emit) {

@@ -42,6 +42,7 @@ enum A32Class : uint8_t
     A32_SAT,   // SSAT and USAT
     A32_CLZ,   // CLZ
     A32_EXCL,  // exclusive loads and stores
+    A32_CP15,  // the data memory barrier, an MCR to CP15 that takes a register
     A32_FIXED, // instructions without operands: NOP and BKPT
     A32_VFP,   // VFPv2
 };
@@ -414,6 +415,11 @@ void emitter::emitA32CheckSelection(instrDesc* id)
             {
                 NYI_ARMV6("PC-relative load");
             }
+            break;
+
+        case IF_T2_B:
+            // The Thumb-2 DMB takes a barrier option; the A32 barrier takes a register instead (see emitIns_R).
+            NYI_ARMV6("dmb with a barrier option");
             break;
 
         default:
@@ -1138,6 +1144,13 @@ size_t emitter::emitOutputInstrA32(insGroup* ig, instrDesc* id, BYTE** pDst)
                 default:
                     NO_WAY("Store exclusive has no status register operand");
             }
+            break;
+
+        case A32_CP15:
+            // "mcr p15, 0, Rt, c7, c10, 5"
+            assert((ins == INS_dmb) && (fmt == IF_T2_E2));
+            a32CheckNotPC(id->idReg1(), REG_NA);
+            code |= insEncodeRegA32_D(id->idReg1());
             break;
 
         case A32_FIXED:

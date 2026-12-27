@@ -11348,6 +11348,9 @@ public:
     bool compSuppressedZeroInit       = false; // There are vars with lvSuppressedZeroInit set
     bool compMaskConvertUsed          = false; // Does the method have Convert Mask To Vector nodes.
     bool compUsesThrowHelper          = false; // There is a call to a THROW_HELPER for the compiled method.
+#ifdef TARGET_ARMV6
+    bool compMemoryBarrierUsed = false; // Does the method have nodes that generate a memory barrier (set by Lowering)
+#endif
 
     // NOTE: These values are only reliable after
     //       the importing is completely finished.

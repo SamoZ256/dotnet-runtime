@@ -2554,6 +2554,16 @@ void LinearScan::setFrameType()
     }
 #endif // TARGET_ARMARCH || TARGET_RISCV64
 
+#ifdef TARGET_ARMV6
+    if (m_compiler->compMemoryBarrierUsed)
+    {
+        // The ARMv6 memory barrier writes zero to REG_OPT_RSVD (see CodeGen::instGen_MemoryBarrier).
+        m_compiler->codeGen->regSet.rsMaskResvd |= RBM_OPT_RSVD;
+        JITDUMP("  Reserved REG_OPT_RSVD (%s) due to memory barriers\n", getRegName(REG_OPT_RSVD));
+        removeMask |= RBM_OPT_RSVD.GetIntRegSet();
+    }
+#endif // TARGET_ARMV6
+
 #ifdef TARGET_ARM
     if (m_compiler->compLocallocUsed)
     {
