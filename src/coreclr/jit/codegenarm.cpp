@@ -720,7 +720,6 @@ void CodeGen::genJumpTable(GenTree* treeNode)
 //
 void CodeGen::genAsyncResumeInfo(GenTreeVal* treeNode)
 {
-    NYI_ARMV6("Async resume info");
     CORINFO_FIELD_HANDLE fieldOffs = genEmitAsyncResumeInfo((unsigned)treeNode->gtVal1);
     assert(m_compiler->eeIsJitDataOffs(fieldOffs));
     genMov32RelocatableDataLabel(m_compiler->eeGetJitDataOffs(fieldOffs), treeNode->GetRegNum());
