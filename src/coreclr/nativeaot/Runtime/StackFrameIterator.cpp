@@ -2374,6 +2374,8 @@ PTR_VOID StackFrameIterator::AdjustReturnAddressBackward(PTR_VOID controlPC)
 #ifdef FEATURE_PORTABLE_HELPERS
     // Virtual IPs identify the call-site region, not a native return address.
     return controlPC;
+#elif defined(TARGET_ARMV6)
+    return (PTR_VOID)(((PTR_uint8_t)controlPC) - 4);
 #elif defined(TARGET_ARM)
     return (PTR_VOID)(((PTR_uint8_t)controlPC) - 2);
 #elif defined(TARGET_ARM64)
