@@ -153,16 +153,24 @@ linux_arm_framework() {
   [[ -f "${dirs[0]}/System.Runtime.dll" ]] || linux_arm_missing framework
   echo "${dirs[0]}"
 }
+# The static libraries of the framework's native code, which a linux-arm app links.
+linux_arm_native() {
+  local dir
+  dir="$(linux_arm_bin)/microsoft.netcore.app.runtime.linux-arm/Release/runtimes/linux-arm/native"
+  [[ -f "$dir/libSystem.Native.a" ]] || linux_arm_missing "native libraries"
+  echo "$dir"
+}
 
 # An artifacts/bin with the same parts of the linux-arm build of the upstream commit in
 # upstream-base (build-linux-arm-base.sh), the reference of aot-zero-diff.sh. LINUX_ARM_BASE_BIN
 # names another directory.
 linux_arm_base_bin() { echo "${LINUX_ARM_BASE_BIN:-$WORK/linux-arm-base-bin}"; }
 
-# Copies the linux-arm ILC, its assemblies, the NativeAOT SDK and the framework from the artifacts/bin
-# SOURCE to DEST, in the same layout, so that DEST can serve as LINUX_ARM_BIN.
+# Copies the linux-arm ILC, its assemblies, the NativeAOT SDK and the framework, and the static
+# libraries of the framework's native code, from the artifacts/bin SOURCE to DEST, in the same
+# layout, so that DEST can serve as LINUX_ARM_BIN.
 stage_linux_arm() {
-  local source="$1" dest="$2" path dirs
+  local source="$1" dest="$2" path dirs native=microsoft.netcore.app.runtime.linux-arm/Release/runtimes/linux-arm/native
   dirs=("$source"/microsoft.netcore.app.runtime.linux-arm/Release/runtimes/linux-arm/lib/net*)
   for path in "coreclr/linux.arm.Release/$(host_arch)/ilc" coreclr/linux.arm.Release/ilc coreclr/linux.arm.Release/aotsdk \
     "${dirs[0]#"$source"/}"; do
@@ -170,8 +178,11 @@ stage_linux_arm() {
     mkdir -p "$dest/$path"
     cp -a "$source/$path/." "$dest/$path/"
   done
+  [[ -d "$source/$native" ]] || die "No $native under $source"
+  mkdir -p "$dest/$native"
+  cp -a "$source/$native"/*.a "$dest/$native/"
   LINUX_ARM_BIN="$dest" linux_arm_ilc > /dev/null && LINUX_ARM_BIN="$dest" linux_arm_aotsdk > /dev/null &&
-    LINUX_ARM_BIN="$dest" linux_arm_framework > /dev/null
+    LINUX_ARM_BIN="$dest" linux_arm_framework > /dev/null && LINUX_ARM_BIN="$dest" linux_arm_native > /dev/null
 }
 
 # What Microsoft.NETCore.Native.targets passes to ILC for a Release PublishAot of an app for
