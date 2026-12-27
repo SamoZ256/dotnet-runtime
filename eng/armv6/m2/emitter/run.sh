@@ -39,12 +39,12 @@ mkdir -p "$out"
 csc -target:library -optimize+ -nostdlib -r:"$aotsdk/System.Private.CoreLib.dll" \
   -r:"$framework/System.Runtime.dll" -out:"$out/EmitterHost.dll" "$HERE/EmitterHost.cs"
 
-# A Checked JIT reports NYI_ARMV6 and NO_WAY as assertions, which abort ILC.
+# A JIT that crashes would end one ILC process per method; keep their core dumps out of the way.
 ulimit -c 0
 compile() {
   local section="$1" dir="$out/$1" status=0
   mkdir -p "$dir"
-  "$ilc" "$out/EmitterHost.dll" -o "$dir/host.o" --targetos:linux --targetarch:arm --jitpath:"$jit" \
+  "$ilc" "$out/EmitterHost.dll" -o "$dir/host.o" --targetos:linux --targetarch:armv6 --jitpath:"$jit" \
     -r:"$aotsdk/*.dll" -r:"$framework/*.dll" \
     --singlemethodtypename "M2.EmitterHost, EmitterHost" --singlemethodname Host \
     --codegenopt JitEmitUnitTests=Host --codegenopt JitEmitUnitTestsSections="$section" \

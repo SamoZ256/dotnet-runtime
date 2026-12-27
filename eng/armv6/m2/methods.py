@@ -6,11 +6,12 @@ with -O, and checks the code the JIT produced. Run through methods.sh.
              --manifest TSV --corpus DIR --ilc ILC --aotsdk DIR --framework DIR [--gate GATE]
              [--filter REGEX] [--jobs N]
 
-Expected compile status, per optimization level (manifest.level_status): in armv6 mode, 'ok'
-methods must compile and 'nyi:<reason>' ones must fail with one of the NYI_ARMV6 messages that
-manifest.py lists for the reason (the Checked JIT prints it; the Release JIT must fail too);
-in armv7 mode, where the JIT is the Thumb-2 one, everything must compile. 'skip:' rows are not
-compiled. Each compiled method must:
+Expected compile status, per optimization level (manifest.level_status): in armv6 mode, which
+compiles for --targetarch:armv6, 'ok' methods must compile and 'nyi:<reason>' ones must fail with
+one of the NYI_ARMV6 messages that manifest.py lists for the reason. ILC must report the method as
+failed with the Checked JIT's assertion and exit with 1; the Release JIT, which has no message,
+must fail it too. In armv7 mode, where the JIT is the Thumb-2 one for --targetarch:arm,
+everything must compile. 'skip:' rows are not compiled. Each compiled method must:
   - be the method the manifest names, with its signature;
   - report optimized code with -O and MinOpts code without it;
   - be relocation-free if it is 'ok' at its level, with the same bytes in the ILC object as
@@ -42,8 +43,9 @@ import manifest  # noqa: E402
 MODES = {
     "armv6": {"triple": ["-triple=armv6kz-linux-gnueabihf", "-mcpu=arm1176jzf-s",
                          "-mattr=+vfp2,-thumb2,-neon,-d32,-vfp3,-vfp3d16,-vfp3d16sp,-vfp3sp,-vfp4,-fp16,-mp"],
-              "directive": ".arm", "align": 4},
-    "armv7": {"triple": ["-triple=thumbv7a-linux-gnueabihf", "-mcpu=cortex-a7"], "directive": ".thumb", "align": 2},
+              "directive": ".arm", "align": 4, "targetarch": "armv6"},
+    "armv7": {"triple": ["-triple=thumbv7a-linux-gnueabihf", "-mcpu=cortex-a7"], "directive": ".thumb", "align": 2,
+              "targetarch": "arm"},
 }
 OPTS = {"minopts": [], "fullopts": ["-O"]}
 CLR_TYPES = {"System.Boolean": "bool", "System.Char": "char", "System.SByte": "sbyte", "System.Byte": "byte",
@@ -381,8 +383,11 @@ class Context:
         self.gate = load_gate_module(args.gate)
 
 
-# How a Checked JIT reports NYI_ARMV6("message") through ILC.
-NYI_ARMV6 = re.compile(r"NYI_ARMV6: ([^'\n]+)")
+# How ILC reports a method that the JIT failed to compile for ARMv6, with the JIT's reason: the
+# Checked JIT's first assertion, such as "Assertion failed 'NYI_ARMV6: <message>' in ...", or the
+# Release JIT's result.
+CODEGEN_FAILED = re.compile(r"^ILC: error IL1005: Code generation failed for method '(.*?)': (.*)$", re.M)
+NYI_ARMV6 = re.compile(r"Assertion failed 'NYI_ARMV6: ([^'\n]+)'")
 
 
 def ilc(ctx, row, opt, jit, workdir, checked):
@@ -395,7 +400,7 @@ def ilc(ctx, row, opt, jit, workdir, checked):
         if os.path.exists(path):
             os.remove(path)
     cmd = [ctx.args.ilc, os.path.join(ctx.args.corpus, assembly + ".dll"), "-o", os.path.join(workdir, f"{tag}.o"),
-           "--targetos:linux", "--targetarch:arm", f"--jitpath:{jit}",
+           "--targetos:linux", f"--targetarch:{MODES[ctx.args.mode]['targetarch']}", f"--jitpath:{jit}",
            f"-r:{ctx.args.aotsdk}/*.dll", f"-r:{ctx.args.framework}/*.dll",
            "--singlemethodtypename", row["type"], "--singlemethodname", row["method"], *OPTS[opt],
            "--codegenopt", f"JitStdOutFile={stdout_file}", "--codegenopt", "JitDisasm=*",
@@ -428,7 +433,8 @@ def check_method(ctx, row, opt):
     compiled = rc == 0 and bool(code) and len(headers) == 1
     result["compiled"] = compiled
     if not compiled:
-        nyi = NYI_ARMV6.findall(log + "\n" + text) if mode == "armv6" else []
+        failures = CODEGEN_FAILED.findall(log) if mode == "armv6" else []
+        nyi = NYI_ARMV6.findall(failures[0][1]) if failures else []
         reported = [line for line in log.splitlines()
                     if re.match(r"\s*(ILC: )?(Assertion failed|Error|error|Unhandled exception)", line)]
         last = [line for line in log.splitlines() if line.strip()][-1:]
@@ -436,14 +442,19 @@ def check_method(ctx, row, opt):
         reason = status.removeprefix("nyi:")
         if expect_compile:
             errors.append(f"did not compile (ILC exit status {rc}): {result['failure']}")
+        elif len(failures) != 1 or f".{row['method']}(" not in failures[0][0] or rc != 1:
+            errors.append(f"ILC reported {len(failures)} failed methods and exited with {rc} instead of reporting "
+                          f"this one and exiting with 1: {result['failure']}")
         elif not nyi:
-            errors.append(f"failed without NYI_ARMV6 (ILC exit status {rc}): {result['failure']}")
+            errors.append(f"failed without NYI_ARMV6: {failures[0][1][:300]}")
         elif nyi[0] not in manifest.NYI_MESSAGES.get(reason, ()):
             errors.append(f"failed with '{result['failure']}', which manifest.py does not list for nyi:{reason}")
         if ctx.args.release_jit:
             rrc, rlog, rtext, _ = ilc(ctx, row, opt, ctx.args.release_jit, workdir, checked=False)
             if rrc == 0 and "; Assembly listing for method" in rtext:
                 errors.append("the Release JIT compiled what the Checked JIT rejected")
+            elif mode == "armv6" and not expect_compile and (rrc != 1 or len(CODEGEN_FAILED.findall(rlog)) != 1):
+                errors.append(f"ILC did not report the Release JIT's failure as one failed method (exit status {rrc})")
         return result
     if not expect_compile:
         errors.append(f"compiled, but the manifest expects {status}")

@@ -16,10 +16,10 @@ paired with the records by index, and every word must:
   3. decode with LLVM MC to text that LLVM MC assembles back to the same word;
   4. pass the ISA gate, written as an .inst word.
 A negative section must fail the compilation at the NYI_ARMV6, or at the check that also stops a Release
-JIT, that NEGATIVE names, after its A32NEG line. The Checked JIT reports either as an assertion, at a source
-line that the check finds in REPO. The predicates section must agree with whether LLVM MC accepts each
-value in the instructions of IMM_PREDICATES and OFF_PREDICATES; the predicates in CONSERVATIVE may reject
-values that A32 encodes, but never accept one it does not.
+JIT, that NEGATIVE names, after its A32NEG line. ILC must exit with 1 and report the method as failed with
+the Checked JIT's assertion, at a source line that the check finds in REPO. The predicates section must
+agree with whether LLVM MC accepts each value in the instructions of IMM_PREDICATES and OFF_PREDICATES; the
+predicates in CONSERVATIVE may reject values that A32 encodes, but never accept one it does not.
 
 Writes DIR/results.jsonl (a line per record, negative section and predicate) and DIR/summary.json.
 The exit status is 1 if any check failed.
@@ -356,15 +356,18 @@ def read_run(ctx, section):
             "hex": read("code.hex").strip()}
 
 
+# How ILC reports the method that a Checked JIT failed to compile for ARMv6: its first assertion, with the
+# source location.
+FAILED = re.compile(r"^ILC: error IL1005: Code generation failed for method '.*?': Assertion failed '(.*)' in '.*"
+                    r" at (\S+\.(?:cpp|h|hpp)):(\d+)$", re.M)
+
+
 def failure_of(ctx, log):
-    """(kind, message, location) of the assertion that stopped a Checked JIT."""
-    message = re.search(r"Assertion failed '(.*)' in '", log)
-    location = re.search(r"ILC: (\S+\.(?:cpp|h|hpp)):(\d+)\s*$", log, re.M)
-    if not message:
+    """(kind, message, location) of the assertion that failed the compilation in a Checked JIT."""
+    failure = FAILED.search(log)
+    if not failure:
         return None, None, None
-    if not location:
-        return "unknown", message.group(1), None
-    path, line = location.group(1), int(location.group(2))
+    path, line = failure.group(2), int(failure.group(3))
     if not os.path.exists(path) and "/src/coreclr/" in path:
         path = os.path.join(ctx.args.repo, "src/coreclr", path.split("/src/coreclr/", 1)[1])
     source = ""
@@ -378,7 +381,7 @@ def failure_of(ctx, log):
         kind = "noway"
     else:
         kind = "assert"
-    return kind, message.group(1), f"{os.path.relpath(path, ctx.args.repo)}:{line}: {source.strip()}"
+    return kind, failure.group(1), f"{os.path.relpath(path, ctx.args.repo)}:{line}: {source.strip()}"
 
 
 def form_of(text):
@@ -480,8 +483,9 @@ def check_negative(ctx, section):
         return r
     kind, message, location = failure_of(ctx, run_["log"])
     r["failure"] = {"kind": kind, "message": message, "location": location, "status": run_["status"]}
-    if kind is None:
-        r["errors"].append(f"no assertion in the ILC output (exit status {run_['status']}): {run_['log'][-300:]}")
+    if kind is None or run_["status"] != 1:
+        r["errors"].append(f"ILC did not report the method as failed with an assertion and exit with 1 (exit status "
+                           f"{run_['status']}): {run_['log'][-300:]}")
     elif kind != expected_kind or expected_text not in (message or ""):
         r["errors"].append(f"failed with {kind} '{message}' at {location}, expected {expected_kind} '{expected_text}'")
     if kind == "nyi" and not (message or "").startswith("NYI_ARMV6: "):

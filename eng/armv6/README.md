@@ -217,12 +217,17 @@ artifacts apart from a host build of ILC, which packages every cross JIT it find
 The ARMv6 JIT emits A32 code for ARM1176 with VFPv2. It compiles relocation-free code only:
 everything that needs a relocation, a call, a helper or a later milestone (statics, switches,
 funclets, stack probes, GS cookies, barriers) fails the compile in Release and Checked builds
-with `NYI_ARMV6: <what>`, which ILC reports as a failed method. The JITs are loaded with
-`--jitpath` by the ILC of a linux-arm build (`build-runtime.sh armv7`, Release) in
-`artifacts/bin`, or in the `artifacts/bin` that `LINUX_ARM_BIN` names, such as that of an M0
-run; its NativeAOT SDK and framework are the references. That ILC still writes Thumb symbols,
-mapping symbols and relocations until M3 (the compiler rows of `m1/thumb-coupled.tsv`), so the
-checks below take the code bytes from the JIT.
+with `NYI_ARMV6: <what>`. The JITs are loaded with `--jitpath` by the ILC of a linux-arm build
+(`build-runtime.sh armv7`, Release) of the same commit, since the JIT-EE interface changes, in
+`artifacts/bin` or in the `artifacts/bin` that `LINUX_ARM_BIN` names; its NativeAOT SDK and
+framework are the references. ILC compiles for the ARMv6 JIT with `--targetarch:armv6`, which
+sets the `CORJIT_FLAG_A32` that the ARMv6 JIT requires and the ARMv7 JIT rejects, and loads
+`clrjit_unix_armv6_<host>` from its own directory without `--jitpath`. For that target, ILC
+reports every method the JIT fails as error IL1005 with the reason, the Checked JIT's first
+assertion or the Release JIT's result, goes on with the other methods, and then exits with 1
+without writing an object. That ILC still writes Thumb symbols, mapping symbols and relocations
+until M3 (the compiler rows of `m1/thumb-coupled.tsv`), so the checks below take the code bytes
+from the JIT.
 
 `m2/m2.sh STEP...` runs the M2 steps (`m2/m2.sh --list`) like `m1.sh` and records them in
 `/work/logs/m2/results.jsonl`. A full run:
@@ -294,11 +299,9 @@ long shifts, long/floating-point conversions, volatile accesses), which `manifes
 compares with the manifest on every corpus build, and it computes the expected results on
 IL_Conformance-style boundary values and seeded random ones.
 
-A Checked JIT reports an expected `NYI_ARMV6` as an assertion that ends ILC, about a thousand
-times per `methods-armv6` run. On a host whose `/proc/sys/kernel/core_pattern` pipes core dumps
-to a crash reporter (apport, systemd-coredump), each of them is dumped despite `ulimit -c 0`,
-which makes the step take an hour and can exhaust the host; set the pattern to `core` first, as
-CI does.
+A crash in ILC or the JIT ends one ILC process per method. On a host whose
+`/proc/sys/kernel/core_pattern` pipes core dumps to a crash reporter (apport, systemd-coredump),
+each of them is dumped despite `ulimit -c 0`; set the pattern to `core` first, as CI does.
 
 `m2/methods.sh --mode armv6|armv7 --jit CHECKED_JIT [--release-jit RELEASE_JIT]` compiles
 every row at MinOpts and with `-O` through ILC's single-method mode and checks each method
