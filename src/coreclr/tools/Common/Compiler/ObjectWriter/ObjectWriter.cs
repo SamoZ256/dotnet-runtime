@@ -534,6 +534,11 @@ namespace ILCompiler.ObjectWriter
 
                 if (nodeContents.Relocs is not null)
                 {
+                    if (_nodeFactory.Target.IsArmV6 && section.Type == SectionType.Executable)
+                    {
+                        CheckArmV6CodeRelocations(node, currentSymbolName, nodeContents.Relocs);
+                    }
+
                     blocksToRelocate.Add(new BlockToRelocate(
                         sectionWriter.SectionIndex,
                         sectionWriter.Position,
@@ -688,6 +693,25 @@ namespace ILCompiler.ObjectWriter
                 foreach (var outputSection in _outputSectionLayout)
                 {
                     _outputInfoBuilder.AddSection(outputSection);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Rejects the relocations that ARMv6 code cannot use: an absolute address in code would need a
+        /// text relocation in a position-independent executable, and the Thumb kinds encode Thumb-2
+        /// instructions.
+        /// </summary>
+        private static void CheckArmV6CodeRelocations(ObjectNode node, Utf8String symbolName, Relocation[] relocs)
+        {
+            foreach (Relocation reloc in relocs)
+            {
+                if (reloc.RelocType is IMAGE_REL_BASED_HIGHLOW or IMAGE_REL_BASED_DIR64
+                    or IMAGE_REL_BASED_THUMB_MOV32 or IMAGE_REL_BASED_THUMB_MOV32_PCREL
+                    or IMAGE_REL_BASED_THUMB_BRANCH24)
+                {
+                    string name = symbolName.IsNull ? GetNodeTypeName(node.GetType()) : symbolName.ToString();
+                    throw new NotSupportedException($"ARMv6 code cannot contain {reloc.RelocType} relocations, but '{name}' has one at offset {reloc.Offset}");
                 }
             }
         }
