@@ -2106,7 +2106,10 @@ void CodeGen::genMov32RelocatableDisplacement(BasicBlock* block, regNumber reg)
  */
 void CodeGen::genMov32RelocatableDataLabel(unsigned value, regNumber reg)
 {
-    NYI_ARMV6("Relocatable address");
+#ifdef TARGET_ARMV6
+    // ARMv6 has no MOVW/MOVT. The address comes from an inline literal, which is relative to the PC.
+    GetEmitter()->emitIns_R_D(INS_ldr, EA_HANDLE_CNS_RELOC, value, reg);
+#else  // !TARGET_ARMV6
     GetEmitter()->emitIns_R_D(INS_movw, EA_HANDLE_CNS_RELOC, value, reg);
     GetEmitter()->emitIns_R_D(INS_movt, EA_HANDLE_CNS_RELOC, value, reg);
 
@@ -2114,6 +2117,7 @@ void CodeGen::genMov32RelocatableDataLabel(unsigned value, regNumber reg)
     {
         GetEmitter()->emitIns_R_R_R(INS_add, EA_HANDLE_CNS_RELOC, reg, reg, REG_PC);
     }
+#endif // !TARGET_ARMV6
 }
 
 /*-----------------------------------------------------------------------------
@@ -2122,9 +2126,12 @@ void CodeGen::genMov32RelocatableDataLabel(unsigned value, regNumber reg)
  */
 void CodeGen::genMov32RelocatableImmediate(emitAttr size, BYTE* addr, regNumber reg)
 {
-    NYI_ARMV6("Relocatable address");
     _ASSERTE(EA_IS_RELOC(size));
 
+#ifdef TARGET_ARMV6
+    // ARMv6 has no MOVW/MOVT. The address comes from an inline literal, which is relative to the PC.
+    GetEmitter()->emitIns_MovRelocatableImmediate(INS_ldr, size, reg, addr);
+#else  // !TARGET_ARMV6
     GetEmitter()->emitIns_MovRelocatableImmediate(INS_movw, size, reg, addr);
     GetEmitter()->emitIns_MovRelocatableImmediate(INS_movt, size, reg, addr);
 
@@ -2132,6 +2139,7 @@ void CodeGen::genMov32RelocatableImmediate(emitAttr size, BYTE* addr, regNumber 
     {
         GetEmitter()->emitIns_R_R_R(INS_add, size, reg, reg, REG_PC);
     }
+#endif // !TARGET_ARMV6
 }
 
 /*-----------------------------------------------------------------------------

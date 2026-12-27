@@ -983,6 +983,12 @@ size_t emitter::emitOutputInstrA32(insGroup* ig, instrDesc* id, BYTE** pDst)
     code_t            code = info.code;
     size_t            sz   = emitSizeOfInsDsc(id);
 
+    if ((fmt == IF_T2_N2) || (fmt == IF_T2_N3))
+    {
+        *pDst = emitOutputA32Literal(dst, id);
+        return sz;
+    }
+
     switch (info.cls)
     {
         case A32_DP:
@@ -1131,6 +1137,57 @@ size_t emitter::emitOutputInstrA32(insGroup* ig, instrDesc* id, BYTE** pDst)
 
     *pDst = dst + emitOutputA32Instr(dst, code);
     return sz;
+}
+
+//------------------------------------------------------------------------
+// emitOutputA32Literal: Write the load of an address from an inline literal:
+//
+//    ldr  Rd, [pc, #4]     ; the literal, which is the address relative to the literal
+//    add  Rd, pc, Rd       ; PC reads as the address of the literal
+//    b    .+8              ; over the literal
+//    .word addr - .
+//
+// Arguments:
+//    dst - where to write the sequence
+//    id  - the instruction: IF_T2_N3 with the address in its relocation, or IF_T2_N2 with an offset into the
+//          data section
+//
+// Return Value:
+//    The address following the sequence.
+//
+// Notes:
+//    The literal gets a RELATIVE32 relocation with an additional delta of 4, since it is relative to itself
+//    rather than to the end of the word. ILC writes it as R_ARM_REL32 with an addend of 0, and marks the
+//    literal as data ($d) because of that relocation.
+//
+//    The register stops holding its previous value with the first instruction, so its GC state ends there,
+//    and the GC type of the address only applies after the sequence.
+//
+BYTE* emitter::emitOutputA32Literal(BYTE* dst, instrDesc* id)
+{
+    regNumber reg = id->idReg1();
+    assert(isGeneralRegister(reg) && (reg != REG_SP) && (reg != REG_PC));
+
+    BYTE* addr =
+        (id->idInsFmt() == IF_T2_N3) ? emitGetInsRelocValue(id) : emitDataOffsetToPtr((UNATIVE_OFFSET)emitGetInsSC(id));
+
+    dst += emitOutputA32Instr(dst, 0xE59F0004 | insEncodeRegA32_D(reg));
+    emitGCregDeadUpd(reg, dst);
+    dst += emitOutputA32Instr(dst, 0xE08F0000 | insEncodeRegA32_D(reg) | insEncodeRegA32_M(reg));
+    dst += emitOutputA32Instr(dst, 0xEA000000);
+
+    BYTE* literal = dst;
+    if (id->idIsReloc())
+    {
+        dst += emitOutputA32Instr(dst, 0);
+        emitRecordRelocationWithAddlDelta(literal, addr, CorInfoReloc::RELATIVE32, 4);
+    }
+    else
+    {
+        dst += emitOutputA32Instr(dst, (code_t)(addr - literal));
+    }
+
+    return dst;
 }
 
 //------------------------------------------------------------------------

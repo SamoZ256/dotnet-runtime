@@ -138,7 +138,11 @@ size_t emitter::emitSizeOfInsDsc(instrDesc* id) const
 
     if (id->idInsFmt() == IF_T2_N3)
     {
+#ifdef TARGET_ARMV6
+        assert(id->idIns() == INS_ldr);
+#else
         assert((id->idIns() == INS_movw) || (id->idIns() == INS_movt));
+#endif
         return sizeof(instrDescReloc);
     }
 
@@ -2058,9 +2062,13 @@ void emitter::emitIns_R_I(instruction                                ins,
 
 void emitter::emitIns_MovRelocatableImmediate(instruction ins, emitAttr attr, regNumber reg, BYTE* addr)
 {
-    NYI_ARMV6("Relocatable immediate");
     assert(EA_IS_RELOC(attr));
+#ifdef TARGET_ARMV6
+    // A32 has no MOVW/MOVT, so INS_ldr loads the whole address from an inline literal (see emitOutputA32Literal).
+    assert(ins == INS_ldr);
+#else
     assert((ins == INS_movw) || (ins == INS_movt));
+#endif
 
     insFormat fmt = IF_T2_N3;
     insFlags  sf  = INS_FLAGS_NOT_SET;
@@ -4303,7 +4311,6 @@ void emitter::emitIns_R_AR(instruction ins, emitAttr attr, regNumber ireg, regNu
 
 void emitter::emitIns_R_AI(instruction ins, emitAttr attr, regNumber ireg, ssize_t disp)
 {
-    NYI_ARMV6("Load from an absolute address");
     if (emitInsIsLoad(ins))
     {
         // We can use ireg to load the constant address,
@@ -4778,8 +4785,12 @@ void emitter::emitIns_R_L(instruction ins, emitAttr attr, BasicBlock* dst, regNu
 
 void emitter::emitIns_R_D(instruction ins, emitAttr attr, unsigned offs, regNumber reg)
 {
-    NYI_ARMV6("Data label address");
+#ifdef TARGET_ARMV6
+    // A32 has no MOVW/MOVT, so INS_ldr loads the whole address from an inline literal (see emitOutputA32Literal).
+    noway_assert(ins == INS_ldr);
+#else
     noway_assert((ins == INS_movw) || (ins == INS_movt));
+#endif
 
     insFormat  fmt = IF_T2_N2;
     instrDesc* id  = emitNewInstrSC(attr, offs);
@@ -8040,11 +8051,104 @@ void emitter::emitDispIns(
         // up to display them.
         emitDispLargeJmp(id, isNew, doffs, asmfm, offset, code, sz, ig);
     }
+#ifdef TARGET_ARMV6
+    else if ((fmt == IF_T2_N2) || (fmt == IF_T2_N3))
+    {
+        emitDispA32Address(id, isNew, doffs, asmfm, offset, code, sz);
+    }
+#endif // TARGET_ARMV6
     else
     {
         emitDispInsHelp(id, isNew, doffs, asmfm, offset, code, sz, ig);
     }
 }
+
+#ifdef TARGET_ARMV6
+//--------------------------------------------------------------------
+// emitDispA32Address: Display the load of an address from an inline literal (see emitOutputA32Literal),
+// one line per word.
+//
+// Arguments:
+//   id     - The instruction, IF_T2_N2 or IF_T2_N3
+//   isNew  - Whether the instruction is newly generated (before encoding).
+//   doffs  - If true, always display the passed-in offset.
+//   asmfm  - Whether the instruction should be displayed in assembly format.
+//   offset - The offset of the instruction.
+//   code   - Pointer to the actual code, or nullptr.
+//   sz     - The size of the instruction.
+//
+void emitter::emitDispA32Address(
+    instrDesc* id, bool isNew, bool doffs, bool asmfm, unsigned offset, BYTE* code, size_t sz)
+{
+    assert((id->idInsFmt() == IF_T2_N2) || (id->idInsFmt() == IF_T2_N3));
+
+    if (code == nullptr)
+    {
+        sz = 0;
+    }
+
+    if (!isNew && !asmfm && (sz != 0))
+    {
+        doffs = true;
+    }
+
+    regNumber reg  = id->idReg1();
+    emitAttr  attr = (id->idGCref() == GCT_GCREF) ? EA_GCREF : (id->idGCref() == GCT_BYREF) ? EA_BYREF : EA_4BYTE;
+
+    for (unsigned i = 0; i < 4; i++)
+    {
+        BYTE* word = (sz == 0) ? nullptr : code + 4 * i;
+
+#ifdef DEBUG
+        if (EMITVERBOSE)
+        {
+            printf("IN%04x: ", id->idDebugOnlyInfo()->idNum);
+        }
+#endif
+
+        emitDispInsAddr(word);
+        emitDispInsOffs(offset + 4 * i, doffs);
+        emitDispInsHex(id, (word == nullptr) ? nullptr : word + writeableOffset, (word == nullptr) ? 0 : 4);
+        printf("      ");
+
+        switch (i)
+        {
+            case 0:
+                emitDispInst(INS_ldr, INS_FLAGS_NOT_SET);
+                emitDispReg(reg, EA_4BYTE, true);
+                emitDispAddrRI(REG_PC, 4, EA_4BYTE);
+                break;
+
+            case 1:
+                emitDispInst(INS_add, INS_FLAGS_NOT_SET);
+                emitDispReg(reg, attr, true);
+                emitDispReg(REG_PC, EA_4BYTE, true);
+                emitDispReg(reg, EA_4BYTE, false);
+                break;
+
+            case 2:
+                emitDispInst(INS_b, INS_FLAGS_NOT_SET);
+                printf("pc+4");
+                break;
+
+            default:
+                printf(".word   ");
+                if (id->idInsFmt() == IF_T2_N3)
+                {
+                    printf("RELOC ");
+                    emitDispReloc(emitGetInsRelocValue(id));
+                }
+                else
+                {
+                    printf("ADDRESS RWD%02u", (unsigned)emitGetInsSC(id));
+                }
+                break;
+        }
+
+        printf("\n");
+    }
+}
+#endif // TARGET_ARMV6
 
 /*****************************************************************************
  *

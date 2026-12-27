@@ -1242,9 +1242,11 @@ protected:
         unsigned idCodeSize() const
         {
 #ifdef TARGET_ARMV6
-            // Every A32 instruction is 4 bytes. Sequences are built from separate instrDescs.
+            // Every A32 instruction is 4 bytes. Sequences are built from separate instrDescs, except for the
+            // loads of an address, which are one instrDesc so that their relocation and GC type cover the whole
+            // sequence: an address from an inline literal (IF_T2_N2, IF_T2_N3) is 4 words.
             assert(_idInsSize == ISZ_32BIT);
-            return 4;
+            return ((_idInsFmt == IF_T2_N2) || (_idInsFmt == IF_T2_N3)) ? 16 : 4;
 #else
             unsigned result = (_idInsSize == ISZ_16BIT) ? 2 : (_idInsSize == ISZ_32BIT) ? 4 : 6;
             return result;

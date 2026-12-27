@@ -38,6 +38,7 @@ code_t   emitA32EncodeShift(instrDesc* id, code_t code);
 code_t   emitA32EncodeLoadStore(instrDesc* id, code_t code);
 code_t   emitA32EncodeLoadStoreMultiple(instrDesc* id, code_t code);
 code_t   emitA32EncodeVfp(instrDesc* id, code_t code);
+BYTE*    emitOutputA32Literal(BYTE* dst, instrDesc* id);
 
 static bool     emitInsIsA32ExtraLoadStore(instruction ins);
 static bool     isValidA32LdStOffset(instruction ins, int imm);
@@ -79,6 +80,10 @@ void emitDispInsHelp(instrDesc* id,
                      BYTE*      code = 0,
                      size_t     sz   = 0,
                      insGroup*  ig   = NULL);
+
+#ifdef TARGET_ARMV6
+void emitDispA32Address(instrDesc* id, bool isNew, bool doffs, bool asmfm, unsigned offs, BYTE* code, size_t sz);
+#endif // TARGET_ARMV6
 
 /************************************************************************/
 /*  Private members that deal with target-dependent instr. descriptors  */
