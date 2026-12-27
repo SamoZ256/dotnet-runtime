@@ -272,7 +272,8 @@ jobs:
           key: ${{ steps.linux-arm.outputs.key }}
 
       # aot-zero-diff compares that build with the same build of the upstream commit the branch
-      # is based on, which changes only with that commit and the way it is built.
+      # is based on, which changes only with that commit and the way it is built: the code that
+      # their ILC and JIT generate, and their framework and NativeAOT SDK assemblies.
       - name: Key the linux-arm base build
         id: linux-arm-base
         shell: bash

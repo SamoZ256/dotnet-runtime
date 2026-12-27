@@ -52,7 +52,7 @@ step_jit_defines() {
 
 step_corpus() { "$KIT/m2/corpus/build.sh"; }
 
-# Compiles the corpus libraries too, and the base build twice as the control.
+# Compiles the corpus libraries too, and with the ILC and JIT of the base build twice as the control.
 step_aot_zero_diff() {
   local libraries=("$M2_CORPUS"/*.dll)
   [[ -f "${libraries[0]}" ]] || die "No corpus in $M2_CORPUS; run the corpus step first"

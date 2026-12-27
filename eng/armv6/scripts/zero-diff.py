@@ -3,6 +3,8 @@
 
   zero-diff.py manifest DIR            print a JSON manifest of every file under DIR
   zero-diff.py compare BASE HEAD       compare two manifests; exit 1 on a difference
+  zero-diff.py identity BASE HEAD      compare two builds of a managed assembly; exit 1 if
+                                       they differ in more than their identity
 
 A file matches when its normalized bytes are identical. Normalization removes what
 changes without a change in code or data: DWARF (it records line numbers, so adding
@@ -14,6 +16,10 @@ files (.dbg) are compared raw only. With --raw, files must be byte-identical.
 When both builds are on disk, a differing ELF file is explained by the sections and
 symbols whose contents differ (a symbol's bytes together with the relocations in it)
 and a disassembly diff of the first differing function.
+
+The identity of a deterministically built assembly is its MVID, the COFF and debug directory
+timestamps, the PE checksum and the ID and checksum of its PDB, which the compiler derives from
+the content of the assembly and of its PDB.
 """
 import argparse
 import bisect
@@ -350,6 +356,74 @@ def compare(base, head, raw=False):
     return report
 
 
+def identity_ranges(data):
+    """{field: (offset, size)} of the identity fields of a managed PE file."""
+    pe = struct.unpack_from("<I", data, 0x3C)[0]
+    if data[pe:pe + 4] != b"PE\0\0":
+        raise ValueError("not a PE file")
+    coff, optional = pe + 4, pe + 24
+    sections_count = struct.unpack_from("<H", data, coff + 2)[0]
+    optional_size = struct.unpack_from("<H", data, coff + 16)[0]
+    directories = optional + (96 if struct.unpack_from("<H", data, optional)[0] == 0x10B else 112)
+    sections = [struct.unpack_from("<8xIIII", data, optional + optional_size + 40 * i) for i in range(sections_count)]
+
+    def offset(rva):
+        for virtual_size, address, raw_size, raw in sections:
+            if address <= rva < address + max(virtual_size, raw_size):
+                return rva - address + raw
+        raise ValueError(f"RVA 0x{rva:x} is in no section")
+
+    fields = {"COFF timestamp": (coff + 4, 4), "PE checksum": (optional + 64, 4)}
+    debug_rva, debug_size = struct.unpack_from("<II", data, directories + 8 * 6)
+    for i in range(debug_size // 28 if debug_rva else 0):
+        entry = offset(debug_rva) + 28 * i
+        kind, size = struct.unpack_from("<II", data, entry + 12)
+        raw = struct.unpack_from("<I", data, entry + 24)[0]
+        fields[f"debug directory entry {i} timestamp"] = (entry + 4, 4)
+        if kind == 2:
+            # CodeView: 'RSDS', the PDB ID (GUID) and age, the path.
+            fields["PDB ID"] = (raw + 4, 20)
+        elif kind == 19:
+            # PDB checksum: the algorithm's name, the checksum.
+            name_end = data.index(b"\0", raw)
+            fields["PDB checksum"] = (name_end + 1, raw + size - name_end - 1)
+    cli_rva = struct.unpack_from("<I", data, directories + 8 * 14)[0]
+    if not cli_rva:
+        raise ValueError("not a managed assembly")
+    metadata = offset(struct.unpack_from("<I", data, offset(cli_rva) + 8)[0])
+    position = metadata + 16 + struct.unpack_from("<I", data, metadata + 12)[0]
+    streams = struct.unpack_from("<H", data, position + 2)[0]
+    position += 4
+    for _ in range(streams):
+        stream, _ = struct.unpack_from("<II", data, position)
+        name_end = data.index(b"\0", position + 8)
+        if data[position + 8:name_end] == b"#GUID":
+            # The module's MVID is the first GUID.
+            fields["MVID"] = (metadata + stream, 16)
+        position = (name_end + 4) & ~3
+    return fields
+
+
+def identity(base_path, head_path):
+    """(identity fields that differ, number of other bytes that differ) between two builds of an
+    assembly, or None if their sizes or the places of their identity fields differ."""
+    with open(base_path, "rb") as f:
+        base = f.read()
+    with open(head_path, "rb") as f:
+        head = f.read()
+    fields = identity_ranges(base)
+    if len(base) != len(head) or identity_ranges(head) != fields:
+        return None
+    differing, other = set(), 0
+    for i in (i for i in range(len(base)) if base[i] != head[i]):
+        field = next((name for name, (start, size) in fields.items() if start <= i < start + size), None)
+        if field is None:
+            other += 1
+        else:
+            differing.add(field)
+    return sorted(differing), other
+
+
 def main():
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest="command", required=True)
@@ -359,11 +433,22 @@ def main():
     c.add_argument("base")
     c.add_argument("head")
     c.add_argument("--raw", action="store_true", help="require identical raw bytes (determinism check)")
+    i = sub.add_parser("identity")
+    i.add_argument("base")
+    i.add_argument("head")
     args = parser.parse_args()
     if args.command == "manifest":
         json.dump(manifest(args.root), sys.stdout, indent=1)
         print()
         return 0
+    if args.command == "identity":
+        result = identity(args.base, args.head)
+        if result is None:
+            print("the size or the layout differs")
+            return 1
+        fields, other = result
+        print(f"identity: {', '.join(fields) or 'the same'}; other bytes: {other}")
+        return 1 if other else 0
     with open(args.base) as f:
         base = json.load(f)
     with open(args.head) as f:

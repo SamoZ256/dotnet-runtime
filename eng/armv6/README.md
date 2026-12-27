@@ -276,15 +276,22 @@ writes for that target are checked by `m3.sh ilc-objects` (M3).
 - `corpus` builds the method corpus and the oracle into `/work/m2`.
 - `aot-zero-diff` (`scripts/aot-zero-diff.sh`) shows that the linux-arm NativeAOT output is that
   of the upstream commit, also when ILC, the JIT-EE interface and the ARMv7 JIT change together
-  (ILC refuses a JIT of another JIT-EE version). It compiles the same inputs for linux-arm with the
-  ILC, `clrjit_universal_arm_<host>`, NativeAOT SDK and framework of the `linux-arm` build and
-  with those of the `linux-arm-base` build, and requires byte-identical objects. The inputs, built
-  once against the base build and each compiled with and without `-O`, are the kit sample as the
-  SDK compiles it, the same app with every method of CoreLib rooted, the corpus libraries with
-  every method rooted, and further assemblies given on the command line. The step compiles
-  everything twice with the base build first (`--control`). A difference is reported in
-  `/work/aot-zero-diff/report.json` by section and symbol, with a disassembly diff of one method;
-  `summary.txt` has the builds, the object sizes and the timings.
+  (ILC refuses a JIT of another JIT-EE version). It proves two things. Code generation: the ILC and
+  `clrjit_universal_arm_<host>` of the `linux-arm` build and those of the `linux-arm-base` build,
+  both with the NativeAOT SDK and framework of the base build, compile the same inputs for
+  linux-arm to byte-identical objects. References: the framework assemblies of the two builds are
+  byte-identical, and so are their NativeAOT SDK assemblies, apart from those the script lists
+  with the reason: System.Private.TypeLoader compiles ILC's `TargetDetails.cs`, whose ARMv6
+  additions it does not use, and System.Private.Reflection.Execution and
+  System.Private.StackTraceMetadata, whose PDBs record its MVID, may differ in their identity only
+  (MVID, timestamps, PDB ID and checksum; `zero-diff.py identity`). Any other difference fails.
+  The inputs, built once against the base build and each compiled with and without `-O`, are the
+  kit sample as the SDK compiles it, the same app with every method of CoreLib rooted, the corpus
+  libraries with every method rooted, and further assemblies given on the command line. The step
+  compiles everything twice with the ILC and JIT of the base build first (`--control`). A code
+  difference is reported in `/work/aot-zero-diff/report.json` by section and symbol, with a
+  disassembly diff of one method, the assemblies in `references.txt`; `summary.txt` has the
+  builds, the object sizes and the timings.
 - `emitter-tests` (`m2/emitter/run.sh`) runs the A32 emitter tests of the Checked ARMv6 JIT
   (`src/coreclr/jit/codegenarmv6test.cpp`). For each section, ILC compiles a trivial method
   (`m2/emitter/EmitterHost.cs`) with `JitEmitUnitTests`; the JIT emits the section's
