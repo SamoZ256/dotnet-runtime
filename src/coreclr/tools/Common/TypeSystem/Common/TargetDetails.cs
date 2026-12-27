@@ -179,6 +179,7 @@ namespace Internal.TypeSystem
                 switch (Architecture)
                 {
                     case TargetArchitecture.ARM:
+                        return IsArmV6 ? 4 : 2;
                     case TargetArchitecture.RiscV64:
                         return 2;
                     case TargetArchitecture.ARM64:
@@ -370,9 +371,9 @@ namespace Internal.TypeSystem
         }
 
         /// <summary>
-        /// CodeDelta - encapsulate the fact that ARM requires a thumb bit
+        /// CodeDelta - encapsulate the fact that ARM requires a thumb bit, apart from ARMv6, whose code is A32
         /// </summary>
-        public int CodeDelta { get => (Architecture == TargetArchitecture.ARM) ? 1 : 0; }
+        public int CodeDelta { get => (Architecture == TargetArchitecture.ARM && !IsArmV6) ? 1 : 0; }
 
         /// <summary>
         /// Encapsulates the fact that some architectures require 8-byte (larger than pointer

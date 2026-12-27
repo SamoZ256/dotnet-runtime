@@ -486,7 +486,7 @@ namespace ILCompiler.ObjectWriter
                 }
 
                 bool isMethod = node is IPCodeSymbolNode;
-                long thumbBit = _nodeFactory.Target.Architecture == TargetArchitecture.ARM && isMethod ? 1 : 0;
+                long thumbBit = isMethod ? _nodeFactory.Target.CodeDelta : 0;
 
                 foreach (ISymbolDefinitionNode n in nodeContents.DefinedSymbols)
                 {
