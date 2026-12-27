@@ -10357,6 +10357,17 @@ bool Lowering::TryRemoveBitCast(GenTreeUnOp* node)
     }
     else if (op->OperIs(GT_LCL_FLD, GT_IND) && (genTypeSize(op) == genTypeSize(node)))
     {
+#ifdef TARGET_ARMV6
+        // The address of an integer load may have been contained with an index register or an offset that
+        // a floating-point load cannot encode (see ContainCheckIndir); such a load keeps its type.
+        GenTree* addr = op->OperIs(GT_IND) ? op->AsIndir()->Addr() : nullptr;
+        if (varTypeIsFloating(node) && (addr != nullptr) && addr->OperIs(GT_LEA) && addr->isContained() &&
+            (addr->AsAddrMode()->HasIndex() ||
+             !emitter::emitIns_valid_imm_for_vldst_offset(addr->AsAddrMode()->Offset())))
+        {
+            return false;
+        }
+#endif // TARGET_ARMV6
         op->ChangeType(node->TypeGet());
         changed = true;
     }
