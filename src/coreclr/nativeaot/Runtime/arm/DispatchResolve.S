@@ -165,9 +165,15 @@ NESTED_ENTRY RhpInterfaceDispatchSlow, _TEXT, NoHandler
 
 GLOBAL_LABEL ReturnFromInterfaceDispatchSlow
 
+#ifdef HOST_ARMV6
+        // Move the result (the target address) to r12 so it doesn't get overridden when we restore the
+        // argument registers. The target is A32 code, whose address is used as it is.
+        mov         r12, r0
+#else
         // Move the result (the target address) to r12 so it doesn't get overridden when we restore the
         // argument registers. Additionally make sure the thumb2 bit is set.
         orr         r12, r0, #1
+#endif
 
         EPILOG_WITH_TRANSITION_BLOCK_TAILCALL
         EPILOG_BRANCH_REG r12
