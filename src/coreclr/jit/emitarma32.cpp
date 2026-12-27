@@ -390,6 +390,12 @@ void emitter::emitA32CheckSelection(instrDesc* id)
 {
     instruction ins = id->idIns();
 
+    // ADR of a label is a sequence of ADD or SUB instructions (see emitOutputA32LabelAddress).
+    if ((ins == INS_adr) && (id->idInsFmt() == IF_T2_N1))
+    {
+        return;
+    }
+
     if (a32GetInsInfo(ins).cls == A32_NA)
     {
         JITDUMP("'%s' has no A32 encoding\n", codeGen->genInsName(ins));
@@ -989,6 +995,14 @@ size_t emitter::emitOutputInstrA32(insGroup* ig, instrDesc* id, BYTE** pDst)
         return sz;
     }
 
+    if (fmt == IF_T2_N1)
+    {
+        // The register stops holding its previous value with the first instruction.
+        *pDst = emitOutputLJ(ig, dst, id);
+        emitGCregDeadUpd(id->idReg1(), dst + 4);
+        return sz;
+    }
+
     switch (info.cls)
     {
         case A32_DP:
@@ -1191,6 +1205,51 @@ BYTE* emitter::emitOutputA32Literal(BYTE* dst, instrDesc* id)
 }
 
 //------------------------------------------------------------------------
+// emitOutputA32LabelAddress: Write the computation of the address of a label in the method:
+//
+//    add  Rd, pc, #c0      ; or sub, for a label before the first instruction + 8
+//    add  Rd, Rd, #c1
+//    add  Rd, Rd, #c2
+//
+// Arguments:
+//    dst      - where to write the sequence
+//    reg      - the destination register
+//    distance - the distance from the first instruction + 8 to the label
+//
+// Return Value:
+//    The address following the sequence.
+//
+// Notes:
+//    The parts are modified immediate constants that add up to the distance, padded with zeros. The code
+//    never moves after it is generated, so the sequence needs no relocation. Bit 0 of the address is clear,
+//    as an A32 code address requires.
+//
+BYTE* emitter::emitOutputA32LabelAddress(BYTE* dst, regNumber reg, ssize_t distance)
+{
+    assert(isGeneralRegister(reg) && (reg != REG_SP) && (reg != REG_PC));
+
+    unsigned chunks[4];
+    unsigned count = emitA32SplitImm((unsigned)abs((int)distance), chunks);
+    if (count > 3)
+    {
+        IMPL_LIMITATION("Method is too large");
+    }
+
+    code_t base = (distance < 0) ? a32GetInsInfo(INS_sub).code : a32GetInsInfo(INS_add).code;
+    for (unsigned i = 0; i < 3; i++)
+    {
+        unsigned encoding;
+        bool     encoded = encodeA32ModImm((i < count) ? chunks[i] : 0, &encoding);
+        assert(encoded);
+
+        regNumber rn = (i == 0) ? REG_PC : reg;
+        dst += emitOutputA32Instr(dst, base | (1 << 25) | insEncodeRegA32_N(rn) | insEncodeRegA32_D(reg) | encoding);
+    }
+
+    return dst;
+}
+
+//------------------------------------------------------------------------
 // emitOutputLJ: Write a branch to a label, or patch the one at 'dst' when its target has moved.
 //
 // Arguments:
@@ -1203,15 +1262,23 @@ BYTE* emitter::emitOutputA32Literal(BYTE* dst, instrDesc* id)
 //
 // Notes:
 //    A32 has a single form of branch, "b<cond> <label>" (and "bl <label>"), with a 24-bit word offset
-//    relative to the branch address + 8.
+//    relative to the branch address + 8. The address of a label (IF_T2_N1) is computed from the same
+//    distance.
 //
 BYTE* emitter::emitOutputLJ(insGroup* ig, BYTE* dst, instrDesc* i)
 {
     instrDescJmp* id  = (instrDescJmp*)i;
     instruction   ins = id->idIns();
 
-    assert(a32GetInsInfo(ins).cls == A32_BR);
-    assert((id->idInsFmt() == IF_T2_J1) || (id->idInsFmt() == IF_T2_J2));
+    if (id->idInsFmt() == IF_T2_N1)
+    {
+        assert(ins == INS_adr);
+    }
+    else
+    {
+        assert(a32GetInsInfo(ins).cls == A32_BR);
+        assert((id->idInsFmt() == IF_T2_J1) || (id->idInsFmt() == IF_T2_J2));
+    }
 
     UNATIVE_OFFSET srcOffs = emitCurCodeOffs(dst);
     UNATIVE_OFFSET dstOffs = id->idAddr()->iiaIGlabel->igOffs;
@@ -1242,6 +1309,11 @@ BYTE* emitter::emitOutputLJ(insGroup* ig, BYTE* dst, instrDesc* i)
 
     ssize_t distVal = (ssize_t)(emitOffsetToPtr(dstOffs) - emitOffsetToPtr(srcOffs)) - 8;
     assert((distVal % 4) == 0);
+
+    if (id->idInsFmt() == IF_T2_N1)
+    {
+        return emitOutputA32LabelAddress(dst, id->idReg1(), distVal);
+    }
 
     if ((distVal < JMP_DIST_SMALL_MAX_NEG) || (distVal > JMP_DIST_SMALL_MAX_POS))
     {

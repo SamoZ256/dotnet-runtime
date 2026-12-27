@@ -4702,7 +4702,6 @@ void emitter::emitIns_J(instruction ins, BasicBlock* dst, bool keepShort)
 
 void emitter::emitIns_R_L(instruction ins, emitAttr attr, BasicBlock* dst, regNumber reg)
 {
-    NYI_ARMV6("Code label address");
     assert(dst->HasFlag(BBF_HAS_LABEL));
 
     insFormat     fmt = IF_NONE;
@@ -4711,6 +4710,14 @@ void emitter::emitIns_R_L(instruction ins, emitAttr attr, BasicBlock* dst, regNu
     /* Figure out the encoding format of the instruction */
     switch (ins)
     {
+#ifdef TARGET_ARMV6
+        // A32 computes the address of any label in the method from the PC, without a relocation, with three
+        // ADD or SUB instructions (see emitOutputA32LabelAddress).
+        case INS_adr:
+            id  = emitNewInstrJmp();
+            fmt = IF_T2_N1;
+            break;
+#else  // !TARGET_ARMV6
         case INS_adr:
             id  = emitNewInstrLbl();
             fmt = IF_T2_M1;
@@ -4720,6 +4727,7 @@ void emitter::emitIns_R_L(instruction ins, emitAttr attr, BasicBlock* dst, regNu
             id  = emitNewInstrJmp();
             fmt = IF_T2_N1;
             break;
+#endif // !TARGET_ARMV6
         default:
             unreached();
     }
@@ -4743,7 +4751,7 @@ void emitter::emitIns_R_L(instruction ins, emitAttr attr, BasicBlock* dst, regNu
     id->idAddr()->iiaBBlabel = dst;
     id->idjShort             = false;
 
-    if (ins == INS_adr)
+    if (fmt == IF_T2_M1)
     {
         id->idReg2(REG_PC);
         id->idjKeepLong = m_compiler->fgInDifferentRegions(m_compiler->compCurBB, dst);
@@ -8052,7 +8060,7 @@ void emitter::emitDispIns(
         emitDispLargeJmp(id, isNew, doffs, asmfm, offset, code, sz, ig);
     }
 #ifdef TARGET_ARMV6
-    else if ((fmt == IF_T2_N2) || (fmt == IF_T2_N3))
+    else if ((fmt == IF_T2_N1) || (fmt == IF_T2_N2) || (fmt == IF_T2_N3))
     {
         emitDispA32Address(id, isNew, doffs, asmfm, offset, code, sz);
     }
@@ -8065,11 +8073,11 @@ void emitter::emitDispIns(
 
 #ifdef TARGET_ARMV6
 //--------------------------------------------------------------------
-// emitDispA32Address: Display the load of an address from an inline literal (see emitOutputA32Literal),
+// emitDispA32Address: Display the load of an address (see emitOutputA32Literal and emitOutputA32LabelAddress),
 // one line per word.
 //
 // Arguments:
-//   id     - The instruction, IF_T2_N2 or IF_T2_N3
+//   id     - The instruction, IF_T2_N1, IF_T2_N2 or IF_T2_N3
 //   isNew  - Whether the instruction is newly generated (before encoding).
 //   doffs  - If true, always display the passed-in offset.
 //   asmfm  - Whether the instruction should be displayed in assembly format.
@@ -8080,7 +8088,8 @@ void emitter::emitDispIns(
 void emitter::emitDispA32Address(
     instrDesc* id, bool isNew, bool doffs, bool asmfm, unsigned offset, BYTE* code, size_t sz)
 {
-    assert((id->idInsFmt() == IF_T2_N2) || (id->idInsFmt() == IF_T2_N3));
+    insFormat fmt = id->idInsFmt();
+    assert((fmt == IF_T2_N1) || (fmt == IF_T2_N2) || (fmt == IF_T2_N3));
 
     if (code == nullptr)
     {
@@ -8095,7 +8104,10 @@ void emitter::emitDispA32Address(
     regNumber reg  = id->idReg1();
     emitAttr  attr = (id->idGCref() == GCT_GCREF) ? EA_GCREF : (id->idGCref() == GCT_BYREF) ? EA_BYREF : EA_4BYTE;
 
-    for (unsigned i = 0; i < 4; i++)
+    // Until it is encoded, a label address is shown as a single ADR.
+    unsigned words = (fmt != IF_T2_N1) ? 4 : (sz != 0) ? 3 : 1;
+
+    for (unsigned i = 0; i < words; i++)
     {
         BYTE* word = (sz == 0) ? nullptr : code + 4 * i;
 
@@ -8111,38 +8123,76 @@ void emitter::emitDispA32Address(
         emitDispInsHex(id, (word == nullptr) ? nullptr : word + writeableOffset, (word == nullptr) ? 0 : 4);
         printf("      ");
 
-        switch (i)
+        if (fmt == IF_T2_N1)
         {
-            case 0:
-                emitDispInst(INS_ldr, INS_FLAGS_NOT_SET);
-                emitDispReg(reg, EA_4BYTE, true);
-                emitDispAddrRI(REG_PC, 4, EA_4BYTE);
-                break;
-
-            case 1:
-                emitDispInst(INS_add, INS_FLAGS_NOT_SET);
+            if (word == nullptr)
+            {
+                emitDispInst(INS_adr, INS_FLAGS_NOT_SET);
                 emitDispReg(reg, attr, true);
-                emitDispReg(REG_PC, EA_4BYTE, true);
-                emitDispReg(reg, EA_4BYTE, false);
-                break;
-
-            case 2:
-                emitDispInst(INS_b, INS_FLAGS_NOT_SET);
-                printf("pc+4");
-                break;
-
-            default:
-                printf(".word   ");
-                if (id->idInsFmt() == IF_T2_N3)
+            }
+            else
+            {
+                // "add/sub Rd, Rn, #imm"
+                BYTE*    bytes    = word + writeableOffset;
+                unsigned encoding = bytes[0] | (bytes[1] << 8) | (bytes[2] << 16) | ((unsigned)bytes[3] << 24);
+                unsigned imm      = BitOperations::RotateRight(encoding & 0xFF, 2 * ((encoding >> 8) & 0xF));
+                emitDispInst((((encoding >> 21) & 0xF) == 0x4) ? INS_add : INS_sub, INS_FLAGS_NOT_SET);
+                emitDispReg(reg, attr, true);
+                emitDispReg((regNumber)((encoding >> 16) & 0xF), EA_4BYTE, true);
+                emitDispImm((int)imm, false);
+                if (i != 0)
                 {
-                    printf("RELOC ");
-                    emitDispReloc(emitGetInsRelocValue(id));
+                    printf("\n");
+                    continue;
                 }
-                else
-                {
-                    printf("ADDRESS RWD%02u", (unsigned)emitGetInsSC(id));
-                }
-                break;
+                printf("\t// ");
+            }
+
+            if (id->idIsBound())
+            {
+                emitPrintLabel(id->idAddr()->iiaIGlabel);
+            }
+            else
+            {
+                printf("L_M%03u_" FMT_BB, m_compiler->compMethodID, id->idAddr()->iiaBBlabel->bbNum);
+            }
+        }
+        else
+        {
+            switch (i)
+            {
+                case 0:
+                    emitDispInst(INS_ldr, INS_FLAGS_NOT_SET);
+                    emitDispReg(reg, EA_4BYTE, true);
+                    emitDispAddrRI(REG_PC, 4, EA_4BYTE);
+                    break;
+
+                case 1:
+                    emitDispInst(INS_add, INS_FLAGS_NOT_SET);
+                    emitDispReg(reg, attr, true);
+                    emitDispReg(REG_PC, EA_4BYTE, true);
+                    emitDispReg(reg, EA_4BYTE, false);
+                    break;
+
+                case 2:
+                    // Relative to the branch itself, unlike the PC-relative ldr: the word after the literal.
+                    emitDispInst(INS_b, INS_FLAGS_NOT_SET);
+                    printf(".+8");
+                    break;
+
+                default:
+                    printf(".word   ");
+                    if (fmt == IF_T2_N3)
+                    {
+                        printf("RELOC ");
+                        emitDispReloc(emitGetInsRelocValue(id));
+                    }
+                    else
+                    {
+                        printf("ADDRESS RWD%02u", (unsigned)emitGetInsSC(id));
+                    }
+                    break;
+            }
         }
 
         printf("\n");

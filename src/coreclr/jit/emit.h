@@ -1244,9 +1244,19 @@ protected:
 #ifdef TARGET_ARMV6
             // Every A32 instruction is 4 bytes. Sequences are built from separate instrDescs, except for the
             // loads of an address, which are one instrDesc so that their relocation and GC type cover the whole
-            // sequence: an address from an inline literal (IF_T2_N2, IF_T2_N3) is 4 words.
+            // sequence: an address from an inline literal (IF_T2_N2, IF_T2_N3) is 4 words, the address of a
+            // label (IF_T2_N1) 3 words.
             assert(_idInsSize == ISZ_32BIT);
-            return ((_idInsFmt == IF_T2_N2) || (_idInsFmt == IF_T2_N3)) ? 16 : 4;
+            switch (_idInsFmt)
+            {
+                case IF_T2_N1:
+                    return 12;
+                case IF_T2_N2:
+                case IF_T2_N3:
+                    return 16;
+                default:
+                    return 4;
+            }
 #else
             unsigned result = (_idInsSize == ISZ_16BIT) ? 2 : (_idInsSize == ISZ_32BIT) ? 4 : 6;
             return result;

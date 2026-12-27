@@ -39,6 +39,7 @@ code_t   emitA32EncodeLoadStore(instrDesc* id, code_t code);
 code_t   emitA32EncodeLoadStoreMultiple(instrDesc* id, code_t code);
 code_t   emitA32EncodeVfp(instrDesc* id, code_t code);
 BYTE*    emitOutputA32Literal(BYTE* dst, instrDesc* id);
+BYTE*    emitOutputA32LabelAddress(BYTE* dst, regNumber reg, ssize_t distance);
 
 static bool     emitInsIsA32ExtraLoadStore(instruction ins);
 static bool     isValidA32LdStOffset(instruction ins, int imm);

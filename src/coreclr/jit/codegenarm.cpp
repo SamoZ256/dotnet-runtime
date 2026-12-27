@@ -2090,7 +2090,11 @@ void CodeGen::genFreeLclFrame(unsigned frameSize, /* IN OUT */ bool* pUnwindStar
  */
 void CodeGen::genMov32RelocatableDisplacement(BasicBlock* block, regNumber reg)
 {
-    NYI_ARMV6("Relocatable address");
+#ifdef TARGET_ARMV6
+    // ARMv6 has no MOVW/MOVT. The label is in this method, so its address is computed from the PC, without a
+    // relocation.
+    GetEmitter()->emitIns_R_L(INS_adr, EA_PTRSIZE, block, reg);
+#else  // !TARGET_ARMV6
     GetEmitter()->emitIns_R_L(INS_movw, EA_4BYTE_DSP_RELOC, block, reg);
     GetEmitter()->emitIns_R_L(INS_movt, EA_4BYTE_DSP_RELOC, block, reg);
 
@@ -2098,6 +2102,7 @@ void CodeGen::genMov32RelocatableDisplacement(BasicBlock* block, regNumber reg)
     {
         GetEmitter()->emitIns_R_R_R(INS_add, EA_4BYTE_DSP_RELOC, reg, reg, REG_PC);
     }
+#endif // !TARGET_ARMV6
 }
 
 /*-----------------------------------------------------------------------------
