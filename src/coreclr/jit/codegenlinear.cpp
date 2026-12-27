@@ -2515,8 +2515,9 @@ void CodeGen::genCodeForSetcc(GenTreeCC* setcc)
  * Possible values for JitEmitUnitTestsSections:
  * Amd64: all, lea, sse2
  * Arm64: all, general, advsimd, sve
- * ARMv6: all, dp-imm, dp-reg-shift, dp-reg-shiftreg, mul, ext, mem-am2, mem-am3, ldm, branch, excl, vfp, fuzz,
- *        predicates, and the neg-* sections of codegenarmv6test.cpp, each of which fails the compilation
+ * ARMv6: all, dp-imm, dp-reg-shift, dp-reg-shiftreg, mul, ext, mem-am2, mem-am3, ldm, branch, address, label, call,
+ *        excl, vfp, fuzz, predicates, and the neg-* sections of codegenarmv6test.cpp, each of which fails the
+ *        compilation
  * Wasm:  all, simd
  */
 

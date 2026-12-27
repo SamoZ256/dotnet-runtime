@@ -918,6 +918,9 @@ void CodeGen::genArmV6EmitterUnitTests(const char* sections)
         {"mem-am3", &CodeGen::genArmV6EmitterUnitTestsMemAm3},
         {"ldm", &CodeGen::genArmV6EmitterUnitTestsLdm},
         {"branch", &CodeGen::genArmV6EmitterUnitTestsBranch},
+        {"address", &CodeGen::genArmV6EmitterUnitTestsAddress},
+        {"label", &CodeGen::genArmV6EmitterUnitTestsLabel},
+        {"call", &CodeGen::genArmV6EmitterUnitTestsCall},
         {"excl", &CodeGen::genArmV6EmitterUnitTestsExcl},
         {"vfp", &CodeGen::genArmV6EmitterUnitTestsVfp},
         {"fuzz", &CodeGen::genArmV6EmitterUnitTestsFuzz},
@@ -1587,6 +1590,180 @@ void CodeGen::genArmV6EmitterUnitTestsBranch(unsigned start)
 }
 
 //------------------------------------------------------------------------
+// a32RecordLiteral: Record the load of an address from an inline literal that starts at 'first'. ILC relocates
+// the literal with R_ARM_REL32 against the target.
+//
+static void a32RecordLiteral(A32TestLog& log, unsigned first, regNumber reg)
+{
+    log.Record(first, "ldr %s, [pc, #4]", a32RegName(reg));
+    log.Record(first + 1, "add %s, pc, %s", a32RegName(reg), a32RegName(reg));
+    log.Record(first + 2, "b .+8");
+    log.Record(first + 3, ".word target - .");
+}
+
+//------------------------------------------------------------------------
+// genArmV6EmitterUnitTestsAddress: The loads of an address from an inline literal, into every register but SP:
+// a relocatable immediate (the address of a helper), the address of a data label, and a load through an
+// indirection cell.
+//
+void CodeGen::genArmV6EmitterUnitTestsAddress(unsigned start)
+{
+    emitter*   theEmitter = GetEmitter();
+    A32TestLog log(theEmitter, start);
+
+    CORINFO_CONST_LOOKUP helper = m_compiler->compGetHelperFtn(CORINFO_HELP_NEWSFAST);
+    assert(helper.accessType == IAT_VALUE);
+
+    // The only data of the method, so the literals of its address need no addend.
+    int            value = 0x12345678;
+    UNATIVE_OFFSET data  = theEmitter->emitDataConst(&value, sizeof(value), sizeof(value), TYP_INT);
+    assert(data == 0);
+
+    for (regNumber reg : a32Regs)
+    {
+        if (reg == REG_SP)
+        {
+            continue;
+        }
+
+        theEmitter->emitIns_MovRelocatableImmediate(INS_ldr, EA_HANDLE_CNS_RELOC, reg, (BYTE*)helper.addr);
+        a32RecordLiteral(log, log.Emitted(4), reg);
+
+        theEmitter->emitIns_R_D(INS_ldr, EA_HANDLE_CNS_RELOC, data, reg);
+        a32RecordLiteral(log, log.Emitted(4), reg);
+    }
+
+    // emitIns_R_AI loads the address through codegen, which may only use the registers that calls trash once
+    // the frame is laid out.
+    for (regNumber reg : {REG_R0, REG_R1, REG_R2, REG_R3, REG_R12, REG_LR})
+    {
+        theEmitter->emitIns_R_AI(INS_ldr, EA_PTR_DSP_RELOC, reg, (ssize_t)helper.addr);
+        unsigned first = log.Emitted(5);
+        a32RecordLiteral(log, first, reg);
+        log.Record(first + 4, "ldr %s, [%s]", a32RegName(reg), a32RegName(reg));
+    }
+}
+
+//------------------------------------------------------------------------
+// a32RecordLabelAddress: Record the computation of the address of the instruction at index 'target' into 'reg',
+// from the PC of the instruction at index 'first'.
+//
+static void a32RecordLabelAddress(A32TestLog& log, unsigned first, regNumber reg, unsigned target)
+{
+    // The distance from the first instruction + 8, as up to three modified immediate constants.
+    int      distance = 4 * ((int)target - (int)first) - 8;
+    unsigned chunks[4];
+    unsigned count = emitter::emitA32SplitImm((unsigned)abs(distance), chunks);
+    if (count > 3)
+    {
+        jitprintf("A32ERROR %u the distance %d does not split into three constants\n", first, distance);
+    }
+
+    for (unsigned i = 0; i < 3; i++)
+    {
+        log.Record(first + i, "%s %s, %s, #%u", (distance < 0) ? "sub" : "add", a32RegName(reg),
+                   (i == 0) ? "pc" : a32RegName(reg), (i < count) ? chunks[i] : 0);
+    }
+}
+
+//------------------------------------------------------------------------
+// genArmV6EmitterUnitTestsLabel: The addresses of labels in the method, computed from the PC, into every register
+// but SP: backward and forward, near, and beyond 2^16 words.
+//
+void CodeGen::genArmV6EmitterUnitTestsLabel(unsigned start)
+{
+    emitter*   theEmitter = GetEmitter();
+    A32TestLog log(theEmitter, start);
+
+    BasicBlock* back = genCreateTempLabel();
+    genDefineTempLabel(back);
+    unsigned backTarget = log.Next();
+    instGen(INS_nop);
+    log.Expect("nop");
+
+    unsigned n = 0;
+    for (regNumber reg : a32Regs)
+    {
+        if (reg == REG_SP)
+        {
+            continue;
+        }
+
+        genMov32RelocatableDisplacement(back, reg);
+        a32RecordLabelAddress(log, log.Emitted(3), reg, backTarget);
+
+        BasicBlock* forward = genCreateTempLabel();
+        genMov32RelocatableDisplacement(forward, reg);
+        unsigned first = log.Emitted(3);
+        for (unsigned i = 0; i < (n % 4) * 3; i++)
+        {
+            instGen(INS_nop);
+            log.Expect("nop");
+        }
+        genDefineTempLabel(forward);
+        a32RecordLabelAddress(log, first, reg, log.Next());
+        n++;
+    }
+
+    BasicBlock* far = genCreateTempLabel();
+    genMov32RelocatableDisplacement(far, REG_R0);
+    unsigned farFirst = log.Emitted(3);
+    for (unsigned i = 0; i < 0x10101; i++)
+    {
+        instGen(INS_nop);
+        log.Expect("nop");
+    }
+    genDefineTempLabel(far);
+    a32RecordLabelAddress(log, farFirst, REG_R0, log.Next());
+
+    genMov32RelocatableDisplacement(back, REG_R1);
+    a32RecordLabelAddress(log, log.Emitted(3), REG_R1, backTarget);
+}
+
+//------------------------------------------------------------------------
+// genArmV6EmitterUnitTestsCall: Direct calls and jumps to a helper, which ILC relocates with R_ARM_CALL and
+// R_ARM_JUMP24, a helper call of genEmitHelperCall, and indirect calls and jumps through every register.
+//
+void CodeGen::genArmV6EmitterUnitTestsCall(unsigned start)
+{
+    emitter*   theEmitter = GetEmitter();
+    A32TestLog log(theEmitter, start);
+
+    CORINFO_CONST_LOOKUP helper = m_compiler->compGetHelperFtn(CORINFO_HELP_NEWSFAST);
+    assert(helper.accessType == IAT_VALUE);
+
+    EmitCallParams params;
+    params.callType = EC_FUNC_TOKEN;
+    params.methHnd  = m_compiler->eeFindHelper(CORINFO_HELP_NEWSFAST);
+    params.addr     = helper.addr;
+    params.retSize  = EA_UNKNOWN;
+    genEmitCallWithCurrentGC(params);
+    log.Expect("bl target");
+
+    params.isJump = true;
+    genEmitCallWithCurrentGC(params);
+    log.Expect("b target");
+
+    genEmitHelperCall(CORINFO_HELP_NEWSFAST, 0, EA_UNKNOWN);
+    log.Expect("bl target");
+
+    for (regNumber reg : a32Regs)
+    {
+        EmitCallParams indirect;
+        indirect.callType = EC_INDIR_R;
+        indirect.methHnd  = params.methHnd;
+        indirect.ireg     = reg;
+        indirect.retSize  = EA_UNKNOWN;
+        genEmitCallWithCurrentGC(indirect);
+        log.Expect("blx %s", a32RegName(reg));
+
+        indirect.isJump = true;
+        genEmitCallWithCurrentGC(indirect);
+        log.Expect("bx %s", a32RegName(reg));
+    }
+}
+
+//------------------------------------------------------------------------
 // genArmV6EmitterUnitTestsExcl: Exclusive loads. The emitter has no status register operand for the
 // exclusive stores, which are therefore a negative section, and no clrex.
 //
@@ -2224,6 +2401,8 @@ void CodeGen::genArmV6EmitterUnitTestsNegative(const char* sections)
         {"neg-stm-base", [](CodeGen*, emitter* emit) { emit->emitIns_R_I(INS_stm, EA_4BYTE, REG_R1, 0x0006); }},
         {"neg-push-sp", [](CodeGen*, emitter* emit) { emit->emitIns_R(INS_push, EA_PTRSIZE, REG_SP); }},
         {"neg-pop-sp", [](CodeGen*, emitter* emit) { emit->emitIns_R(INS_pop, EA_PTRSIZE, REG_SP); }},
+        {"neg-static-field-address", [](CodeGen*, emitter* emit) {
+            emit->emitIns_R_C(INS_ldr, EA_4BYTE, REG_R0, nullptr, 0); }},
     };
     // clang-format on
 

@@ -637,6 +637,9 @@ protected:
     void genArmV6EmitterUnitTestsMemAm3(unsigned start);
     void genArmV6EmitterUnitTestsLdm(unsigned start);
     void genArmV6EmitterUnitTestsBranch(unsigned start);
+    void genArmV6EmitterUnitTestsAddress(unsigned start);
+    void genArmV6EmitterUnitTestsLabel(unsigned start);
+    void genArmV6EmitterUnitTestsCall(unsigned start);
     void genArmV6EmitterUnitTestsExcl(unsigned start);
     void genArmV6EmitterUnitTestsVfp(unsigned start);
     void genArmV6EmitterUnitTestsFuzz(unsigned start);
