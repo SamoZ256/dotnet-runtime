@@ -52,10 +52,10 @@ inline bool IS_ALIGNED(T* val, uintptr_t alignment)
 }
 
 // Convert from a PCODE to the corresponding PINSTR.  On many architectures this will be the identity function;
-// on ARM, this will mask off the THUMB bit.
+// on ARM other than ARMv6, this will mask off the THUMB bit.
 inline TADDR PCODEToPINSTR(PCODE pc)
 {
-#ifdef TARGET_ARM
+#if defined(TARGET_ARM) && !defined(TARGET_ARMV6)
     return dac_cast<TADDR>(pc & ~THUMB_CODE);
 #else
     return dac_cast<TADDR>(pc);
@@ -63,10 +63,10 @@ inline TADDR PCODEToPINSTR(PCODE pc)
 }
 
 // Convert from a PINSTR to the corresponding PCODE.  On many architectures this will be the identity function;
-// on ARM, this will raise the THUMB bit.
+// on ARM other than ARMv6, this will raise the THUMB bit.
 inline PCODE PINSTRToPCODE(TADDR addr)
 {
-#ifdef TARGET_ARM
+#if defined(TARGET_ARM) && !defined(TARGET_ARMV6)
     return dac_cast<PCODE>(addr | THUMB_CODE);
 #else
     return dac_cast<PCODE>(addr);

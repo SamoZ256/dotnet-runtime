@@ -80,7 +80,8 @@ inline bool IS_ALIGNED(T* val, uintptr_t alignment);
 
 #endif // HOST_64BIT
 
-#if defined(TARGET_ARM)
+// ARMv6 managed code is A32, so its code addresses do not have the Thumb bit.
+#if defined(TARGET_ARM) && !defined(TARGET_ARMV6)
 #define THUMB_CODE 1
 #endif
 

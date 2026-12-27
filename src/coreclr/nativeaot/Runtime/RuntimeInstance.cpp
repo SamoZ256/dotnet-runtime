@@ -64,7 +64,7 @@ FCIMPLEND
 FCIMPL1(uint8_t *, StackFrame_FindMethodStartAddress, void * codeAddr)
 {
     uint8_t *startAddress = dac_cast<uint8_t *>(GetRuntimeInstance()->FindMethodStartAddress(dac_cast<PTR_VOID>(codeAddr)));
-#if TARGET_ARM
+#if defined(TARGET_ARM) && !defined(TARGET_ARMV6)
     return startAddress + 1; // Set the Thumb bit
 #else
     return startAddress;
