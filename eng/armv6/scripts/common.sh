@@ -159,12 +159,13 @@ linux_arm_framework() {
 # names another directory.
 linux_arm_base_bin() { echo "${LINUX_ARM_BASE_BIN:-$WORK/linux-arm-base-bin}"; }
 
-# Copies the linux-arm ILC, NativeAOT SDK and framework from the artifacts/bin SOURCE to DEST,
-# in the same layout, so that DEST can serve as LINUX_ARM_BIN.
+# Copies the linux-arm ILC, its assemblies, the NativeAOT SDK and the framework from the artifacts/bin
+# SOURCE to DEST, in the same layout, so that DEST can serve as LINUX_ARM_BIN.
 stage_linux_arm() {
   local source="$1" dest="$2" path dirs
   dirs=("$source"/microsoft.netcore.app.runtime.linux-arm/Release/runtimes/linux-arm/lib/net*)
-  for path in "coreclr/linux.arm.Release/$(host_arch)/ilc" coreclr/linux.arm.Release/aotsdk "${dirs[0]#"$source"/}"; do
+  for path in "coreclr/linux.arm.Release/$(host_arch)/ilc" coreclr/linux.arm.Release/ilc coreclr/linux.arm.Release/aotsdk \
+    "${dirs[0]#"$source"/}"; do
     [[ -d "$source/$path" ]] || die "No $path under $source"
     mkdir -p "$dest/$path"
     cp -a "$source/$path/." "$dest/$path/"
