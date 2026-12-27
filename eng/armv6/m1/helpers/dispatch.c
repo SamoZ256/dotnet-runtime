@@ -1,10 +1,6 @@
 // DispatchResolve.S: RhpInterfaceDispatch and RhpDispatchResolve.
 #include "harness.h"
 
-#include <inttypes.h>
-#include <setjmp.h>
-#include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 
 // GenericCache<Key, nint> (CompilerServices/GenericCache.cs) with the Key of
@@ -79,6 +75,7 @@ static void set_entry(unsigned index, uint32_t version, uintptr_t cell, uintptr_
 // The dispatch targets return their id.
 #define TARGET_A 0x7A26E70Au
 #define TARGET_B 0x7A26E70Bu
+#define TARGET_C 0x7A26E70Cu
 
 static struct {
     unsigned calls;
@@ -108,43 +105,28 @@ static __attribute__((noinline)) uintptr_t target_b(uintptr_t r0, uintptr_t r1, 
     return record_target(TARGET_B, r0, r1, r2, r3, (uintptr_t)__builtin_return_address(0));
 }
 
+static __attribute__((noinline)) uintptr_t target_c(uintptr_t r0, uintptr_t r1, uintptr_t r2, uintptr_t r3)
+{
+    return record_target(TARGET_C, r0, r1, r2, r3, (uintptr_t)__builtin_return_address(0));
+}
+
 #define RESOLVED 0x2E501FE0u
 
 static struct {
     unsigned calls;
     uintptr_t r0, r1, return_address;
 } resolver;
-static jmp_buf *resolve_return;
 
-// After RhpCidResolve returns, RhpInterfaceDispatchSlow sets the Thumb bit on the target
-// address, which depends on the instruction set of managed code, so the check ends at
-// the call: invoke_dispatch returns false, and a call outside it ends the test.
-_Noreturn void RhpCidResolve(uintptr_t object, uintptr_t cell)
+// Resolves every cell to target_c. Its address is returned without the Thumb bit, which
+// RhpInterfaceDispatchSlow sets when managed code is Thumb-2. When managed code is A32, as on
+// ARMv6, it must use the address as it is.
+uintptr_t RhpCidResolve(uintptr_t object, uintptr_t cell)
 {
     resolver.calls++;
     resolver.r0 = object;
     resolver.r1 = cell;
     resolver.return_address = (uintptr_t)__builtin_return_address(0);
-    if (resolve_return == NULL) {
-        fail("unexpected RhpCidResolve(0x%08" PRIxPTR ", 0x%08" PRIxPTR ") returning to 0x%08" PRIxPTR,
-             object, cell, resolver.return_address);
-        exit(1);
-    }
-    longjmp(*resolve_return, 1);
-}
-
-// Returns false if the helper reached RhpCidResolve, which leaves c without results.
-static bool invoke_dispatch(struct call *c)
-{
-    jmp_buf resolved;
-    resolve_return = &resolved;
-    if (setjmp(resolved) != 0) {
-        resolve_return = NULL;
-        return false;
-    }
-    harness_invoke(c);
-    resolve_return = NULL;
-    return true;
+    return (uintptr_t)target_c & ~1u;
 }
 
 uintptr_t RhpResolveInterfaceMethod(uintptr_t object, uintptr_t cell)
@@ -156,18 +138,25 @@ uintptr_t RhpResolveInterfaceMethod(uintptr_t object, uintptr_t cell)
     return RESOLVED;
 }
 
+// Dispatches through the cell. A miss of the cell and the cache resolves the target with
+// RhpCidResolve, which returns target_c.
 static void dispatch(const char *what, uintptr_t mt, struct dispatch_cell *cell, uintptr_t expected_target)
 {
     uintptr_t object[2] = { mt, 0 };
+    bool miss = expected_target == TARGET_C;
     struct call c;
     memset(&target, 0, sizeof(target));
     memset(&resolver, 0, sizeof(resolver));
     call_init(&c, RhpInterfaceDispatch, (uintptr_t)object, ARG1, ARG2, ARG3);
     c.r12 = (uintptr_t)cell;
-    if (!invoke_dispatch(&c)) {
-        fail("%s: RhpCidResolve(0x%08" PRIxPTR ", 0x%08" PRIxPTR ") instead of the target", what, resolver.r0,
-             resolver.r1);
-        return;
+    harness_invoke(&c);
+    check_eq(resolver.calls, miss, "%s: RhpCidResolve calls", what);
+    if (miss) {
+        check_eq(resolver.r0, (uintptr_t)object, "%s: RhpCidResolve object", what);
+        check_eq(resolver.r1, (uintptr_t)cell, "%s: RhpCidResolve cell", what);
+        check_eq(resolver.return_address & ~1u, (uintptr_t)ReturnFromInterfaceDispatchSlow,
+                 "%s: RhpCidResolve return address", what);
+        check_eq(resolver.return_address & 1u, THUMB_BIT, "%s: RhpCidResolve return state", what);
     }
     check_eq(target.calls, 1, "%s: target calls", what);
     check_eq(target.id, expected_target, "%s: target", what);
@@ -202,48 +191,31 @@ void test_interface_dispatch(void)
     dispatch("cache hit, last probe", MT_B, &cell, TARGET_B);
 }
 
-static void expect_miss(const char *what, uintptr_t mt, struct dispatch_cell *cell)
-{
-    uintptr_t object[2] = { mt, 0 };
-    struct call c;
-    memset(&target, 0, sizeof(target));
-    memset(&resolver, 0, sizeof(resolver));
-    call_init(&c, RhpInterfaceDispatch, (uintptr_t)object, ARG1, ARG2, ARG3);
-    c.r12 = (uintptr_t)cell;
-    invoke_dispatch(&c);
-    check_eq(target.calls, 0, "%s: target calls", what);
-    check_eq(resolver.calls, 1, "%s: RhpCidResolve calls", what);
-    check_eq(resolver.r0, (uintptr_t)object, "%s: RhpCidResolve object", what);
-    check_eq(resolver.r1, (uintptr_t)cell, "%s: RhpCidResolve cell", what);
-    check_eq(resolver.return_address & ~1u, (uintptr_t)ReturnFromInterfaceDispatchSlow,
-             "%s: RhpCidResolve return address", what);
-    check_eq(resolver.return_address & 1u, THUMB_BIT, "%s: RhpCidResolve return state", what);
-}
-
 // A miss goes to RhpInterfaceDispatchSlow, which calls RhpCidResolve(object, cell) from
-// the ReturnFromInterfaceDispatchSlow call site the stack walker recognizes.
+// the ReturnFromInterfaceDispatchSlow call site the stack walker recognizes, and enters the
+// target it returns with the caller's arguments, stack and return address.
 void test_interface_dispatch_miss(void)
 {
     struct dispatch_cell cell = { MT_A, (uintptr_t)target_a };
     uintptr_t c = (uintptr_t)&cell;
 
     reset_table();
-    expect_miss("empty cache", MT_B, &cell);
+    dispatch("empty cache", MT_B, &cell, TARGET_C);
 
     set_entry(probe(c, MT_B, 0), 3, c, MT_B, (uintptr_t)target_b);
-    expect_miss("entry being written (odd version)", MT_B, &cell);
+    dispatch("entry being written (odd version)", MT_B, &cell, TARGET_C);
 
     // A free bucket ends the probe sequence even if a later probe would match.
     reset_table();
     set_entry(probe(c, MT_B, 0), 0, c + 8, MT_B, (uintptr_t)target_a);
     set_entry(probe(c, MT_B, 1), 2, c, MT_B, (uintptr_t)target_b);
-    expect_miss("match after a free bucket", MT_B, &cell);
+    dispatch("match after a free bucket", MT_B, &cell, TARGET_C);
 
     reset_table();
     for (unsigned n = 0; n < BUCKET_SIZE; n++)
         set_entry(probe(c, MT_B, n), 2, c, MT_C, (uintptr_t)target_a);
     set_entry(probe(c, MT_B, BUCKET_SIZE), 2, c, MT_B, (uintptr_t)target_b);
-    expect_miss("match after the last probe", MT_B, &cell);
+    dispatch("match after the last probe", MT_B, &cell, TARGET_C);
 }
 
 // RhpDispatchResolve returns the target instead of calling it, and tail-calls
