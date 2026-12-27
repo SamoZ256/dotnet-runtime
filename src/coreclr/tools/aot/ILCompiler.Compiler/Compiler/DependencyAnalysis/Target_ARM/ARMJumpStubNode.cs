@@ -9,9 +9,9 @@ namespace ILCompiler.DependencyAnalysis
     {
         protected override void EmitCode(NodeFactory factory, ref ARMEmitter encoder, bool relocsOnly)
         {
-            if (!_target.RepresentsIndirectionCell)
+            if (!_target.RepresentsIndirectionCell || factory.Target.IsArmV6)
             {
-                encoder.EmitJMP(_target); // b methodEntryPoint
+                encoder.EmitJMP(_target); // b methodEntryPoint, or through the indirection cell on ARMv6
             }
             else
             {
