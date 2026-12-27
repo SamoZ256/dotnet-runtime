@@ -45,6 +45,7 @@ namespace ILCompiler.ObjectWriter
         private readonly List<ElfSymbol> _symbols = new();
         private uint _localSymbolCount;
         private readonly Dictionary<Utf8String, ElfSectionDefinition> _comdatNameToElfSection = new();
+        private Dictionary<int, SortedSet<long>> _armLiteralOffsets;
 
         // Symbol table
         private readonly Dictionary<Utf8String, uint> _symbolNameToIndex = new();
@@ -179,7 +180,7 @@ namespace ILCompiler.ObjectWriter
                 {
                     Section = _sections[sectionIndex],
                     Info = STT_NOTYPE,
-                    Name = new Utf8StringBuilder().Append("$t."u8).Append(sectionIndex).ToUtf8String()
+                    Name = new Utf8StringBuilder().Append(_nodeFactory.Target.IsArmV6 ? "$a."u8 : "$t."u8).Append(sectionIndex).ToUtf8String()
                 });
             }
 
@@ -283,10 +284,72 @@ namespace ILCompiler.ObjectWriter
 
         private static string GetRiscV64SymbolNameForPcrelRelocation(int sectionIndex, long offset) => $".Lpcrel_hi{sectionIndex}_{offset:x}";
 
+        private protected override void RecordRelocation(int sectionIndex, long offset, RelocType relocType)
+        {
+            // ARMv6 code loads addresses from literal words placed between its instructions:
+            // REL32 in JIT code, RELPTR32 in stubs.
+            if (_nodeFactory.Target.IsArmV6 &&
+                relocType is IMAGE_REL_BASED_REL32 or IMAGE_REL_BASED_RELPTR32 &&
+                (_sections[sectionIndex].SectionHeader.Flags & SHF_EXECINSTR) != 0)
+            {
+                Debug.Assert(offset % 4 == 0);
+                _armLiteralOffsets ??= new();
+                if (!_armLiteralOffsets.TryGetValue(sectionIndex, out SortedSet<long> offsets))
+                {
+                    offsets = new SortedSet<long>();
+                    _armLiteralOffsets.Add(sectionIndex, offsets);
+                }
+                offsets.Add(offset);
+            }
+        }
+
+        /// <summary>
+        /// Marks each run of literal words in ARMv6 code with a $d mapping symbol and the
+        /// instruction after it with $a, so that disassemblers and the ISA checks do not decode
+        /// the words as instructions.
+        /// </summary>
+        private void EmitArmLiteralMappingSymbols()
+        {
+            if (_armLiteralOffsets is null)
+                return;
+
+            Utf8String dataMappingSymbol = new("$d"u8);
+            Utf8String codeMappingSymbol = new("$a"u8);
+            foreach ((int sectionIndex, SortedSet<long> offsets) in _armLiteralOffsets)
+            {
+                foreach (long offset in offsets)
+                {
+                    if (!offsets.Contains(offset - 4))
+                    {
+                        _symbols.Add(new ElfSymbol
+                        {
+                            Name = dataMappingSymbol,
+                            Value = (ulong)offset,
+                            Section = _sections[sectionIndex],
+                            Info = STT_NOTYPE,
+                        });
+                    }
+
+                    if (!offsets.Contains(offset + 4))
+                    {
+                        _symbols.Add(new ElfSymbol
+                        {
+                            Name = codeMappingSymbol,
+                            Value = (ulong)(offset + 4),
+                            Section = _sections[sectionIndex],
+                            Info = STT_NOTYPE,
+                        });
+                    }
+                }
+            }
+        }
+
         private protected override void EmitSymbolTable(
             IDictionary<Utf8String, SymbolDefinition> definedSymbols,
             SortedSet<Utf8String> undefinedSymbols)
         {
+            EmitArmLiteralMappingSymbols();
+
             List<ElfSymbol> sortedSymbols = new(definedSymbols.Count + undefinedSymbols.Count);
             foreach ((Utf8String name, SymbolDefinition definition) in definedSymbols)
             {

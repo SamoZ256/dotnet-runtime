@@ -277,6 +277,14 @@ namespace ILCompiler.ObjectWriter
             _sectionIndexToRelocations[sectionIndex].Add(new SymbolicRelocation(offset, relocType, symbolName, addend));
         }
 
+        /// <summary>
+        /// Records a relocation of node data, whether it is later resolved in place or emitted.
+        /// </summary>
+        /// <remarks>
+        /// This method is guaranteed to run before <see cref="EmitSymbolTable" />.
+        /// </remarks>
+        private protected virtual void RecordRelocation(int sectionIndex, long offset, RelocType relocType) { }
+
         private protected bool SectionHasRelocations(int sectionIndex)
         {
             return _sectionIndexToRelocations[sectionIndex].Count > 0;
@@ -631,6 +639,8 @@ namespace ILCompiler.ObjectWriter
                     }
 
                     Utf8String relocSymbolName = GetMangledName(relocTarget);
+
+                    RecordRelocation(blockToRelocate.SectionIndex, blockToRelocate.Offset + reloc.Offset, reloc.RelocType);
 
                     EmitOrResolveRelocation(
                         blockToRelocate.SectionIndex,
