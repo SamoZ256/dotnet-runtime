@@ -36,6 +36,10 @@ out="${out:-$M2/methods/$mode}"
 [[ -f "$M2_CORPUS/manifest.tsv" ]] || die "No corpus in $M2_CORPUS; run corpus/build.sh"
 rm -rf -- "${out:?}"
 mkdir -p "$out"
+# A Checked JIT reports NYI_ARMV6 as an assertion, which ends ILC, about a thousand times per
+# run. Without core dumps that stays cheap; a kernel core pattern that pipes to a crash
+# reporter ignores this limit, though (see the README).
+ulimit -c 0
 "$KIT/m2/methods.py" --mode "$mode" --jit "$jit" --out "$out" --manifest "$M2_CORPUS/manifest.tsv" \
   --corpus "$M2_CORPUS" --ilc "$ilc" --aotsdk "$aotsdk" --framework "$framework" \
   --gate "$KIT/scripts/armv6-isa-check.py" "${extra[@]}"

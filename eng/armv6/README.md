@@ -294,6 +294,12 @@ long shifts, long/floating-point conversions, volatile accesses), which `manifes
 compares with the manifest on every corpus build, and it computes the expected results on
 IL_Conformance-style boundary values and seeded random ones.
 
+A Checked JIT reports an expected `NYI_ARMV6` as an assertion that ends ILC, about a thousand
+times per `methods-armv6` run. On a host whose `/proc/sys/kernel/core_pattern` pipes core dumps
+to a crash reporter (apport, systemd-coredump), each of them is dumped despite `ulimit -c 0`,
+which makes the step take an hour and can exhaust the host; set the pattern to `core` first, as
+CI does.
+
 `m2/methods.sh --mode armv6|armv7 --jit CHECKED_JIT [--release-jit RELEASE_JIT]` compiles
 every row at MinOpts and with `-O` through ILC's single-method mode and checks each method
 (`m2/methods.py`): the expected status, optimized code with `-O`, no relocations, a complete
