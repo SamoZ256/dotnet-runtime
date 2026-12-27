@@ -4,6 +4,7 @@ M3="$WORK/m3"
 M3_LINKER="$M3/linker"
 M3_STUBS="$M3/stubs"
 M3_APPS="$M3/apps"
+M3_CENSUS="$M3/census"
 
 # The linker that armv6-cc runs with -fuse-ld=lld or -fuse-ld=bfd.
 armv6_linker() {

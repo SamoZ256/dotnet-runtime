@@ -1,0 +1,379 @@
+#!/usr/bin/env python3
+"""Finds the methods of an app's closure that a JIT fails to compile, with the reasons. Run through
+census.sh.
+
+  census.py --ilc ILC --options FILE --target-options FILE --jit JIT --reference-jit JIT
+            --opt minopts|fullopts --out DIR [--jobs N] [--single-all] [--expect-none] APP.dll...
+
+--options and --target-options hold ILC's options, one per line, references included, for the
+compiles with --reference-jit (for linux-arm) and with --jit. For each APP:
+
+  closure   ILC compiles the app with the reference JIT, which compiles everything, and lists the
+            methods it compiles (--verbose --parallelism:1): the closure
+  app       ILC compiles the app with JIT. A method that fails contributes no callees, so this
+            compile reaches only part of the closure
+  single    every method of the closure that the app compile did not reach (every method with
+            --single-all) is compiled with JIT in ILC's single-method mode
+
+Single-method mode selects the first method of a type by name, so a method is not covered if another
+overload comes first, if ILC generated it (the S.P.CompilerGenerated types, __GetFieldHelper), if
+its type cannot be named from ILC's name of the method, or if ILC fails in that mode for another
+reason than the JIT. Optimized single-method compiles run without the IL scanner, which fails for
+shared generic code there.
+
+Writes DIR/census.json and prints, per app, the coverage of the closure and the failing methods by
+reason. The exit status is 1 if a whole-app compile fails for another reason than a method the JIT
+failed, or, with --expect-none, if any method failed.
+"""
+import argparse
+import collections
+import concurrent.futures
+import itertools
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+COMPILING = re.compile(r"^ILC: Compiling (.*)\.\.\.$", re.M)
+FAILED = re.compile(r"^ILC: error IL1005: Code generation failed for method '(.*)': (.*)$", re.M)
+FATAL = re.compile(r"^Error: .*?Code generation failed for method '(.*)'", re.M)
+ASSERTION = re.compile(r"Assertion failed '([^'\n]*)'")
+NOT_FOUND = re.compile(r"^Error: ((?:Type|Method) '.*' not found.*)$", re.M)
+ARITY = re.compile(r"^Error: (Expected \d+ generic arguments for method .*)$", re.M)
+KEYWORDS = {"object": "System.Object", "string": "System.String", "bool": "System.Boolean", "char": "System.Char",
+            "int8": "System.SByte", "uint8": "System.Byte", "int16": "System.Int16", "uint16": "System.UInt16",
+            "int32": "System.Int32", "uint32": "System.UInt32", "int64": "System.Int64", "uint64": "System.UInt64",
+            "native int": "System.IntPtr", "native uint": "System.UIntPtr", "float32": "System.Single",
+            "float64": "System.Double", "void": "System.Void", "__Canon": "System.__Canon"}
+CORELIB = "System.Private.CoreLib"
+GENERATED = "S.P.CompilerGenerated"
+# Combinations of generic arguments tried for one method when short names are ambiguous.
+MAX_CANDIDATES = 8
+
+
+def run(cmd, timeout=600):
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        return p.returncode, p.stdout + p.stderr
+    except subprocess.TimeoutExpired:
+        return 124, f"timed out after {timeout}s"
+
+
+def reason(text):
+    m = ASSERTION.search(text)
+    return m.group(1) if m else text.strip()[:200]
+
+
+def outcome(rc, text):
+    """(methods ILC compiled, {method the JIT failed: reason}, error) of an ILC run. On linux-arm a
+    method the JIT fails ends ILC: the Release JIT's with an error that names it, the Checked JIT's
+    with an assertion during the last method ILC started. Other failures of ILC are errors."""
+    compiled = list(dict.fromkeys(COMPILING.findall(text)))
+    failed = {m: reason(r) for m, r in FAILED.findall(text)}
+    error = None
+    if rc != 0 and not failed:
+        fatal = FATAL.search(text)
+        if fatal:
+            failed[fatal.group(1)] = reason(text) if ASSERTION.search(text) else "Code generation failed"
+        elif ASSERTION.search(text) and compiled:
+            failed[compiled[-1]] = reason(text)
+        else:
+            error = f"exit status {rc}: " + next((line for line in text.splitlines() if line.startswith("Error")),
+                                                 text.strip()[-200:])
+    return compiled, failed, error
+
+
+# ---- ILC's names of methods (DebugNameFormatter) ---------------------------------------------
+#
+# A method is [ASSEMBLY]Namespace.Outer`N+Nested<ARGS>.Name<METHOD-ARGS>(PARAMETERS). CoreLib's
+# assemblies are abbreviated (S.P.CoreLib). The owner's type arguments have a namespace and outer
+# types but no assembly; method arguments and parameters have neither. Primitive types, string and
+# object are keywords (int32, string). Method names may hold dots (explicit implementations) and
+# angle brackets, and a name that starts with '<' was generated by a compiler.
+
+def assembly_name(abbreviation):
+    return "System.Private." + abbreviation[4:] if abbreviation.startswith("S.P.") else abbreviation
+
+
+def top_level(text, separators):
+    """The indices of the separators in text outside angle brackets."""
+    found, depth = [], 0
+    for i, c in enumerate(text):
+        if c == "<":
+            depth += 1
+        elif c == ">":
+            depth -= 1
+        elif c in separators and depth == 0:
+            found.append(i)
+    return found
+
+
+def split_list(text):
+    cuts = top_level(text, ",")
+    return [text[a:b].strip() for a, b in zip([0] + [c + 1 for c in cuts], cuts + [len(text)])]
+
+
+def opening(text):
+    """The index of the '<' that the final '>' of text closes."""
+    depth = 0
+    for j in range(len(text) - 1, -1, -1):
+        if text[j] == ">":
+            depth += 1
+        elif text[j] == "<":
+            depth -= 1
+            if depth == 0:
+                return j
+    raise ValueError(f"unbalanced '>' in {text}")
+
+
+def generic(text):
+    """(name, arguments) of a type or method name; a final <...> holds arguments unless it starts the
+    name or one of its parts."""
+    if text.endswith(">"):
+        j = opening(text)
+        if j > 0 and text[j - 1] not in ".+":
+            return text[:j], split_list(text[j + 1:-1])
+    return text, []
+
+
+def parse_method(name):
+    """(assembly, [(owner, method name)], method arguments) of an ILC method name. The candidates split
+    the name at each dot outside angle brackets, from the right."""
+    assembly = None
+    m = re.match(r"\[([^\]]+)\]", name)
+    if m:
+        assembly, name = m.group(1), name[m.end():]
+    if not name.endswith(")"):
+        raise ValueError("no parameter list")
+    depth = 0
+    for i in range(len(name) - 1, -1, -1):
+        if name[i] == ")":
+            depth += 1
+        elif name[i] == "(":
+            depth -= 1
+            if depth == 0:
+                break
+    head, arguments = generic(name[:i])
+    if head.endswith("..ctor") or head.endswith("..cctor"):
+        k = head.rindex("..")
+        return assembly, [(head[:k], head[k + 1:])], arguments
+    return assembly, [(head[:d], head[d + 1:]) for d in reversed(top_level(head, "."))], arguments
+
+
+def split_suffix(display):
+    """(element type, array and pointer suffix)."""
+    m = re.search(r"(\[[*,]*\]|\*)+$", display)
+    return (display[:m.start()], m.group(0)) if m else (display, "")
+
+
+class Types:
+    """Names the types of ILC's method names in the syntax of custom attributes, which single-method
+    mode takes. The assemblies and full names come from the owners of the methods of the closure; a
+    type that no owner names is taken to be CoreLib's System.NAME."""
+
+    def __init__(self, methods):
+        self.assembly = {}
+        self.short = collections.defaultdict(set)
+        for method in methods:
+            try:
+                assembly, candidates, _ = parse_method(method)
+            except ValueError:
+                continue
+            if assembly and assembly != GENERATED:
+                for owner, _ in candidates:
+                    self.add(owner, assembly_name(assembly))
+
+    def add(self, display, assembly=None):
+        base, arguments = generic(display)
+        for argument in arguments:
+            self.add(split_suffix(argument)[0])
+        if not base or base in KEYWORDS or base.startswith("<"):
+            return
+        for cut in [len(base)] + top_level(base, "+"):
+            if assembly:
+                self.assembly.setdefault(base[:cut], assembly)
+            self.short[re.split(r"[.+]", base[:cut])[-1]].add(base[:cut])
+
+    def full(self, display, assembly=None):
+        """The name of a type that ILC names with its namespace and outer types."""
+        element, suffix = split_suffix(display.strip())
+        if element in KEYWORDS:
+            return f"{KEYWORDS[element]}{suffix}, {CORELIB}"
+        base, arguments = generic(element)
+        owner = assembly or self.assembly.get(base) or self.assembly.get(base.split("+")[0]) or CORELIB
+        listed = "[" + ",".join(f"[{self.full(a)}]" for a in arguments) + "]" if arguments else ""
+        return f"{base}{listed}{suffix}, {owner}"
+
+    def short_names(self, display):
+        """The names a type that ILC names without namespace and outer types may have."""
+        element, suffix = split_suffix(display.strip())
+        if element in KEYWORDS:
+            return [f"{KEYWORDS[element]}{suffix}, {CORELIB}"]
+        base, arguments = generic(element)
+        bases = sorted(self.short.get(base, ())) or [f"System.{base}"]
+        names = []
+        for b in bases:
+            for combination in itertools.product(*(self.short_names(a) for a in arguments)):
+                listed = "[" + ",".join(f"[{c}]" for c in combination) + "]" if combination else ""
+                owner = self.assembly.get(b) or self.assembly.get(b.split("+")[0]) or CORELIB
+                names.append(f"{b}{listed}{suffix}, {owner}")
+                if len(names) >= MAX_CANDIDATES:
+                    return names
+        return names
+
+
+# ---- Compiles ------------------------------------------------------------------------------
+
+def compile_app(ilc, options, jit, app, opt, out, label):
+    """(methods compiled in order, {failed method: reason}, error, log) of one app compile."""
+    os.makedirs(out, exist_ok=True)
+    log = os.path.join(out, f"{label}.log")
+    obj = os.path.join(out, f"{label}.o")
+    cmd = [ilc, app, f"-o:{obj}", f"@{options}", f"--jitpath:{jit}", "--verbose", "--parallelism:1"]
+    if opt == "fullopts":
+        cmd.append("-O")
+    rc, text = run(cmd, timeout=3600)
+    with open(log, "w") as f:
+        f.write(" ".join(cmd) + "\n\n" + text)
+    for path in (obj, obj + ".tmp"):
+        if os.path.exists(path):
+            os.remove(path)
+    return (*outcome(rc, text), log)
+
+
+def compile_single(args, types, method, app, scratch):
+    """({method: None or the reason it failed} for what ILC compiled in single-method mode for METHOD,
+    with APP as the input, (category, detail) if METHOD is not among them)."""
+    try:
+        assembly, candidates, arguments = parse_method(method)
+    except ValueError as e:
+        return {}, ("unparsed", str(e))
+    if assembly == GENERATED:
+        return {}, ("generated", "a type of S.P.CompilerGenerated")
+    scratch = tempfile.mkdtemp(dir=scratch)
+    try:
+        options = list(itertools.product(*(types.short_names(a) for a in arguments)))[:MAX_CANDIDATES]
+        missing = []
+        for (owner, name), combination in itertools.product(candidates, options):
+            cmd = [args.ilc, app, f"-o:{os.path.join(scratch, 'single.o')}", f"@{args.target_options}",
+                   f"--jitpath:{args.jit}", "--verbose", "--parallelism:1", "--singlemethodtypename",
+                   types.full(owner, assembly_name(assembly) if assembly else None), "--singlemethodname", name]
+            for c in combination:
+                cmd += ["--singlemethodgenericarg", c]
+            if args.opt == "fullopts":
+                cmd += ["-O", "--noscan"]
+            rc, text = run(cmd)
+            if NOT_FOUND.search(text):
+                missing.append(NOT_FOUND.search(text).group(1))
+                continue
+            if ARITY.search(text):
+                return {}, ("overload", ARITY.search(text).group(1))
+            compiled, failed, error = outcome(rc, text)
+            if error:
+                return {}, ("ilc-failure", error)
+            results = {m: failed.get(m) for m in compiled}
+            results.update(failed)
+            if method in results:
+                return results, None
+            return results, ("overload", "compiled " + ", ".join(results) if results else "compiled nothing")
+        if any(m.startswith("Method '__GetFieldHelper'") for m in missing):
+            return {}, ("generated", "ILC's __GetFieldHelper")
+        return {}, ("unresolved", "; ".join(dict.fromkeys(missing)))
+    finally:
+        shutil.rmtree(scratch)
+
+
+def census(args):
+    os.makedirs(args.out, exist_ok=True)
+    report = {"opt": args.opt, "jit": args.jit, "reference_jit": args.reference_jit, "apps": {}}
+    closures, reached = {}, {}
+    for app in args.apps:
+        name = os.path.splitext(os.path.basename(app))[0]
+        out = os.path.join(args.out, name)
+        closure, failed, error, log = compile_app(args.ilc, args.options, args.reference_jit, app, args.opt, out,
+                                                  "closure")
+        if error or failed or not closure:
+            print(f"ERROR: the reference compile of {name} failed: {error or failed}; see {log}")
+            return 1
+        compiled, failed, error, log = compile_app(args.ilc, args.target_options, args.jit, app, args.opt, out, "app")
+        if error:
+            print(f"ERROR: the compile of {name} failed without a failed method, {error}; see {log}")
+            return 1
+        closures[name] = closure
+        reached[name] = {m: failed.get(m) for m in compiled}
+        reached[name].update(failed)
+        report["apps"][name] = {"closure": len(closure), "app_compiled": len(compiled), "app_failed": len(failed)}
+
+    types = Types(m for closure in closures.values() for m in closure)
+    # The methods to compile singly, each with the first app whose closure has it as ILC's input.
+    wanted = {}
+    for app, (name, closure) in zip(args.apps, closures.items()):
+        for m in closure:
+            if args.single_all or m not in reached[name]:
+                wanted.setdefault(m, app)
+    single, unselected = {}, {}
+    with tempfile.TemporaryDirectory(dir=args.out) as scratch, \
+            concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
+        for method, (results, why) in zip(wanted, pool.map(
+                lambda m: compile_single(args, types, m, wanted[m], scratch), wanted)):
+            for m, r in results.items():
+                single.setdefault(m, r)
+            if why:
+                unselected[method] = why
+    status = 0
+    for name, closure in closures.items():
+        entry = report["apps"][name]
+        results, uncovered = {}, {}
+        for m in closure:
+            if not args.single_all and m in reached[name]:
+                results[m] = ("app", reached[name][m])
+            elif m in single:
+                results[m] = ("single", single[m])
+            else:
+                uncovered[m] = unselected.get(m, ("overload", "not compiled"))
+        failures = {m: r for m, (_, r) in results.items() if r is not None}
+        by_reason = collections.Counter(failures.values())
+        why = collections.Counter(category for category, _ in uncovered.values())
+        entry.update({
+            "covered": len(results), "coverage": len(results) / len(closure),
+            "covered_by_app": sum(1 for s, _ in results.values() if s == "app"),
+            "covered_by_single": sum(1 for s, _ in results.values() if s == "single"),
+            "failed": len(failures), "by_reason": dict(by_reason.most_common()),
+            "failures": {m: {"reason": r, "by": results[m][0]} for m, r in sorted(failures.items())},
+            "uncovered_by_category": dict(why.most_common()),
+            "uncovered": {m: {"category": c, "detail": d} for m, (c, d) in sorted(uncovered.items())}})
+        if failures and args.expect_none:
+            status = 1
+        print(f"{name} {args.opt}: closure {len(closure)} methods, covered {len(results)} "
+              f"({100 * len(results) / len(closure):.1f}%): {entry['covered_by_app']} by the app compile "
+              f"({entry['app_compiled']} compiled, {entry['app_failed']} failed), {entry['covered_by_single']} "
+              f"in single-method mode; not covered: " + (", ".join(f"{n} {c}" for c, n in why.most_common()) or "none"))
+        print(f"  {len(failures)} methods fail" + (", by reason:" if failures else ""))
+        for r, n in by_reason.most_common():
+            print(f"  {n:6}  {r}")
+    with open(os.path.join(args.out, "census.json"), "w") as f:
+        json.dump(report, f, indent=1)
+    return status
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--ilc", required=True)
+    parser.add_argument("--options", required=True)
+    parser.add_argument("--target-options", required=True)
+    parser.add_argument("--jit", required=True)
+    parser.add_argument("--reference-jit", required=True)
+    parser.add_argument("--opt", choices=("minopts", "fullopts"), required=True)
+    parser.add_argument("--out", required=True)
+    parser.add_argument("--jobs", type=int, default=os.cpu_count())
+    parser.add_argument("--single-all", action="store_true")
+    parser.add_argument("--expect-none", action="store_true")
+    parser.add_argument("apps", nargs="+")
+    sys.exit(census(parser.parse_args()))
+
+
+if __name__ == "__main__":
+    main()
