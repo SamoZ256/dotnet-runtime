@@ -1620,6 +1620,9 @@ PTR_VOID UnixNativeCodeManager::GetAssociatedData(PTR_VOID ControlPC)
 
 extern "C" void RegisterCodeManager(ICodeManager * pCodeManager, PTR_VOID pvStartRange, uint32_t cbRange);
 extern "C" bool RegisterUnboxingStubs(PTR_VOID pvStartRange, uint32_t cbRange);
+#ifdef TARGET_ARMV6
+void PalPrintFatalError(const char* message);
+#endif
 
 extern "C"
 bool RhRegisterOSModule(void * pModule,
@@ -1627,6 +1630,19 @@ bool RhRegisterOSModule(void * pModule,
                         void * pvUnboxingStubsStartRange, uint32_t cbUnboxingStubsRange,
                         void ** pClasslibFunctions, uint32_t nClasslibFunctions)
 {
+#ifdef TARGET_ARMV6
+    // ARMv6 code addresses never have bit 0 set. Managed code whose addresses have it was
+    // compiled for Thumb-2, and calling it would switch the processor to Thumb state.
+    for (uint32_t i = 0; i < nClasslibFunctions; i++)
+    {
+        if (((uintptr_t)pClasslibFunctions[i] & 1) != 0)
+        {
+            PalPrintFatalError("\nFatal error. The managed code was compiled for Thumb-2 (linux-arm), but this runtime runs ARMv6 code only.\n");
+            RhFailFast();
+        }
+    }
+#endif
+
     NewHolder<UnixNativeCodeManager> pUnixNativeCodeManager = new (nothrow) UnixNativeCodeManager((TADDR)pModule,
         pvManagedCodeStartRange, cbManagedCodeRange,
         pClasslibFunctions, nClasslibFunctions);
