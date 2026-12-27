@@ -154,6 +154,78 @@ linux_arm_framework() {
   echo "${dirs[0]}"
 }
 
+# An artifacts/bin with the same parts of the linux-arm build of the upstream commit in
+# upstream-base (build-linux-arm-base.sh), the reference of aot-zero-diff.sh. LINUX_ARM_BASE_BIN
+# names another directory.
+linux_arm_base_bin() { echo "${LINUX_ARM_BASE_BIN:-$WORK/linux-arm-base-bin}"; }
+
+# Copies the linux-arm ILC, NativeAOT SDK and framework from the artifacts/bin SOURCE to DEST,
+# in the same layout, so that DEST can serve as LINUX_ARM_BIN.
+stage_linux_arm() {
+  local source="$1" dest="$2" path dirs
+  dirs=("$source"/microsoft.netcore.app.runtime.linux-arm/Release/runtimes/linux-arm/lib/net*)
+  for path in "coreclr/linux.arm.Release/$(host_arch)/ilc" coreclr/linux.arm.Release/aotsdk "${dirs[0]#"$source"/}"; do
+    [[ -d "$source/$path" ]] || die "No $path under $source"
+    mkdir -p "$dest/$path"
+    cp -a "$source/$path/." "$dest/$path/"
+  done
+  LINUX_ARM_BIN="$dest" linux_arm_ilc > /dev/null && LINUX_ARM_BIN="$dest" linux_arm_aotsdk > /dev/null &&
+    LINUX_ARM_BIN="$dest" linux_arm_framework > /dev/null
+}
+
+# What Microsoft.NETCore.Native.targets passes to ILC for a Release PublishAot of an app for
+# linux-arm, apart from the inputs, references, output, warning options and the exports file.
+# One option per line, as in a response file.
+linux_arm_ilc_options() {
+  local features=(
+    Microsoft.Extensions.DependencyInjection.VerifyOpenGenericServiceTrimmability=true
+    System.ComponentModel.DefaultValueAttribute.IsSupported=false
+    System.ComponentModel.Design.IDesignerHost.IsSupported=false
+    System.ComponentModel.TypeConverter.EnableUnsafeBinaryFormatterInDesigntimeLicenseContextSerialization=false
+    System.ComponentModel.TypeDescriptor.IsComObjectDescriptorSupported=false
+    System.Data.DataSet.XmlSerializationIsSupported=false
+    System.Diagnostics.Tracing.EventSource.IsSupported=false
+    System.Linq.Enumerable.IsSizeOptimized=true
+    System.Net.Security.UseManagedNtlm=false
+    System.Net.SocketsHttpHandler.Http3Support=false
+    System.Reflection.Metadata.MetadataUpdater.IsSupported=false
+    System.Resources.ResourceManager.AllowCustomResourceTypes=false
+    System.Resources.UseSystemResourceKeys=false
+    System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported=false
+    System.Runtime.InteropServices.BuiltInComInterop.IsSupported=false
+    System.Runtime.InteropServices.EnableConsumingManagedCodeFromNativeHosting=false
+    System.Runtime.InteropServices.EnableCppCLIHostActivation=false
+    System.Runtime.InteropServices.Marshalling.EnableGeneratedComInterfaceComImportInterop=false
+    System.Runtime.Serialization.EnableUnsafeBinaryFormatterSerialization=false
+    System.StartupHookProvider.IsSupported=false
+    System.Text.Encoding.EnableUnsafeUTF7Encoding=false
+    System.Text.Json.JsonSerializer.IsReflectionEnabledByDefault=false
+    System.Threading.Thread.EnableAutoreleasePool=false
+    System.Linq.Expressions.CanEmitObjectArrayDelegate=false
+  )
+  printf '%s\n' --targetos:linux --targetarch:arm --dehydrate -g \
+    --export-dynamic-symbol:DotNetRuntimeContractDescriptor \
+    --initassembly:System.Private.CoreLib --initassembly:System.Private.StackTraceMetadata \
+    --initassembly:System.Private.TypeLoader --initassembly:System.Private.Reflection.Execution \
+    --directpinvoke:System.Native --directpinvoke:System.IO.Compression.Native \
+    --directpinvoke:System.Net.Security.Native --directpinvoke:System.Security.Cryptography.Native.OpenSsl \
+    "${features[@]/#/--feature:}" "${features[@]/#/--runtimeknob:}" --runtimeknob:RUNTIME_IDENTIFIER=linux-arm \
+    --stacktracedata:frames --scanreflection --methodbodyfolding:generic --singlewarn --resilient \
+    --generateunmanagedentrypoints:System.Private.CoreLib,HIDDEN --feature:System.Diagnostics.Debugger.IsSupported=false
+}
+
+# Checks out COMMIT in a worktree of the repository at DIR, which replaces anything there, and
+# removes the worktree when the shell exits. The worktree uses the repository's SDK.
+add_worktree() {
+  local dir="$1" commit="$2"
+  git -C "$REPO" worktree remove --force "$dir" 2>/dev/null || true
+  rm -rf "$dir"
+  mkdir -p "$(dirname "$dir")"
+  git -C "$REPO" worktree add --quiet --detach "$dir" "$commit"
+  trap "git -C $(printf %q "$REPO") worktree remove --force $(printf %q "$dir")" EXIT
+  ln -s "$REPO/.dotnet" "$dir/.dotnet"
+}
+
 # Runs the C# compiler of the repository's SDK without NuGet or the SDK's default references.
 csc() {
   local compilers=("$REPO"/.dotnet/sdk/*/Roslyn/bincore/csc.dll)

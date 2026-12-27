@@ -251,7 +251,7 @@ from the JIT.
 
 ```bash
 /kit/m2/m2.sh build-armv6-jit-release build-armv6-jit-checked jit-defines sysroot-armv6 sysroot-armv7 \
-  corpus jit-zero-diff emitter-tests methods-armv6 exec-armv6 methods-armv7 exec-armv7 collect manifest
+  corpus aot-zero-diff emitter-tests methods-armv6 exec-armv6 methods-armv7 exec-armv7 collect manifest
 ```
 
 - `build-armv6-jit-release` and `build-armv6-jit-checked` run `build-runtime.sh armv6-jit`.
@@ -265,16 +265,22 @@ from the JIT.
   `build-runtime.sh`. The build has no Source Link and maps source paths to `/_/`: ILC writes the
   MVIDs and source paths of the framework into its objects, and with them two builds of the same
   sources would only compile alike from the same commit and directory.
+- `linux-arm-base` (`scripts/build-linux-arm-base.sh`) builds the same at the upstream commit in
+  `upstream-base`, in a worktree, and copies it to `LINUX_ARM_BASE_BIN` (default
+  `/work/linux-arm-base-bin`). CI keeps it per upstream commit, keyed with the dev image and the
+  build scripts.
 - `corpus` builds the method corpus and the oracle into `/work/m2`.
-- `jit-zero-diff` (`scripts/jit-zero-diff.sh`) shows that the ARMv7 JIT generates the same
-  code as at the upstream commit in `upstream-base`. It builds `clrjit_universal_arm_<host>`
-  at both commits in one worktree, compiles the same inputs for linux-arm with each through
-  one ILC, and requires byte-identical objects. The inputs, each compiled with and without
-  `-O`, are the kit sample as the SDK compiles it, the same app with every method of CoreLib
-  rooted, and the corpus libraries with every method rooted. `--control` first compiles
-  everything twice with the base JIT. JIT builds are kept per commit under
-  `/work/jit-zero-diff/jits`; a difference is reported in `/work/jit-zero-diff/run/report.json`
-  by section and symbol, with a disassembly diff of one method.
+- `aot-zero-diff` (`scripts/aot-zero-diff.sh`) shows that the linux-arm NativeAOT output is that
+  of the upstream commit, also when ILC, the JIT-EE interface and the ARMv7 JIT change together
+  (ILC refuses a JIT of another JIT-EE version). It compiles the same inputs for linux-arm with the
+  ILC, `clrjit_universal_arm_<host>`, NativeAOT SDK and framework of the `linux-arm` build and
+  with those of the `linux-arm-base` build, and requires byte-identical objects. The inputs, built
+  once against the base build and each compiled with and without `-O`, are the kit sample as the
+  SDK compiles it, the same app with every method of CoreLib rooted, the corpus libraries with
+  every method rooted, and further assemblies given on the command line. The step compiles
+  everything twice with the base build first (`--control`). A difference is reported in
+  `/work/aot-zero-diff/report.json` by section and symbol, with a disassembly diff of one method;
+  `summary.txt` has the builds, the object sizes and the timings.
 - `emitter-tests` (`m2/emitter/run.sh`) runs the A32 emitter tests of the Checked ARMv6 JIT
   (`src/coreclr/jit/codegenarmv6test.cpp`). For each section, ILC compiles a trivial method
   (`m2/emitter/EmitterHost.cs`) with `JitEmitUnitTests`; the JIT emits the section's

@@ -24,20 +24,6 @@ arm_jit() { echo "$(jit_dir "$1")/libclrjit_universal_arm_$(host_arch).so"; }
 step_build_armv6_jit_release() { CONFIG=Release "$KIT/scripts/build-runtime.sh" armv6-jit; }
 step_build_armv6_jit_checked() { CONFIG=Checked "$KIT/scripts/build-runtime.sh" armv6-jit; }
 
-# Copies the linux-arm ILC, NativeAOT SDK and framework from the artifacts/bin SOURCE to DEST,
-# in the same layout, so that DEST can serve as LINUX_ARM_BIN.
-stage_linux_arm() {
-  local source="$1" dest="$2" path dirs
-  dirs=("$source"/microsoft.netcore.app.runtime.linux-arm/Release/runtimes/linux-arm/lib/net*)
-  for path in "coreclr/linux.arm.Release/$(host_arch)/ilc" coreclr/linux.arm.Release/aotsdk "${dirs[0]#"$source"/}"; do
-    [[ -d "$source/$path" ]] || die "No $path under $source"
-    mkdir -p "$dest/$path"
-    cp -a "$source/$path/." "$dest/$path/"
-  done
-  LINUX_ARM_BIN="$dest" linux_arm_ilc > /dev/null && LINUX_ARM_BIN="$dest" linux_arm_aotsdk > /dev/null &&
-    LINUX_ARM_BIN="$dest" linux_arm_framework > /dev/null
-}
-
 # Builds the linux-arm ILC, NativeAOT SDK and framework (build-runtime.sh armv7, Release),
 # and copies them to LINUX_ARM_BIN when that names another directory, which CI keeps between
 # runs. Needs the armv7 sysroot.
@@ -45,6 +31,10 @@ step_linux_arm() {
   CONFIG=Release "$KIT/scripts/build-runtime.sh" armv7 || return
   [[ "$(realpath -m "$(linux_arm_bin)")" == "$(realpath -m "$BIN")" ]] || stage_linux_arm "$BIN" "$(linux_arm_bin)"
 }
+
+# The linux-arm build of the upstream commit that aot-zero-diff compares with, in
+# linux_arm_base_bin, which CI keeps per commit. Needs the armv7 sysroot.
+step_linux_arm_base() { "$KIT/scripts/build-linux-arm-base.sh"; }
 
 # In every configuration that was built.
 step_jit_defines() {
@@ -62,11 +52,11 @@ step_jit_defines() {
 
 step_corpus() { "$KIT/m2/corpus/build.sh"; }
 
-# Also compiles the corpus libraries.
-step_jit_zero_diff() {
+# Compiles the corpus libraries too, and the base build twice as the control.
+step_aot_zero_diff() {
   local libraries=("$M2_CORPUS"/*.dll)
   [[ -f "${libraries[0]}" ]] || die "No corpus in $M2_CORPUS; run the corpus step first"
-  "$KIT/scripts/jit-zero-diff.sh" "$(cat "$KIT/upstream-base")" HEAD "${libraries[@]}"
+  "$KIT/scripts/aot-zero-diff.sh" --control
 }
 
 # The corpus compiled and run with the ARMv6 JIT, and with the ARMv7 JIT of the same build
@@ -114,9 +104,9 @@ step_manifest() {
     if lib="$(linux_arm_ilc 2> /dev/null)"; then
       echo "linux-arm ilc: $(sha256sum "$lib")"
     fi
-    for lib in "$WORK"/jit-zero-diff/jits/*/*.so; do
-      [[ ! -f "$lib" ]] || echo "jit-zero-diff jit: $(sha256sum "$lib")"
-    done
+    if lib="$(LINUX_ARM_BIN="$(linux_arm_base_bin)" linux_arm_ilc 2> /dev/null)"; then
+      echo "linux-arm base ilc: $(sha256sum "$lib")"
+    fi
     [[ ! -f "$M2_CORPUS/manifest.tsv" ]] ||
       echo "corpus: seed ${M2_SEED:-1}, manifest $(sha256sum < "$M2_CORPUS/manifest.tsv" | cut -d' ' -f1)"
   } | tee "$M2_LOGS/manifest-$(host_rid).txt"

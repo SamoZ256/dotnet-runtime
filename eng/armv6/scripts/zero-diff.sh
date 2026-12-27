@@ -31,13 +31,9 @@ if [[ -n "$base_manifest" ]]; then
   previous="$(mktemp)"
   cp "$base_manifest" "$previous"
 fi
-git -C "$REPO" worktree remove --force "$src" 2>/dev/null || true
 rm -rf "$out"
-mkdir -p "$out"
 # Both commits are built in the same directory, so absolute paths in the output match.
-git -C "$REPO" worktree add --quiet --detach "$src" "$base"
-trap 'git -C "$REPO" worktree remove --force "$src"' EXIT
-ln -s "$REPO/.dotnet" "$src/.dotnet"
+add_worktree "$src" "$base"
 
 build() {
   local label="$1" commit="$2" obj targets

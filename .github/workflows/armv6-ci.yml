@@ -215,10 +215,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # jit-zero-diff builds the ARMv7 JIT of the upstream commit the branch is based on.
-      - name: Fetch the upstream base
-        run: git fetch --no-tags --depth=1 origin "$(cat eng/armv6/upstream-base)"
-
       - name: Prepare disk
         run: |
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL
@@ -275,11 +271,42 @@ jobs:
           path: ${{ steps.linux-arm.outputs.path }}
           key: ${{ steps.linux-arm.outputs.key }}
 
+      # aot-zero-diff compares that build with the same build of the upstream commit the branch
+      # is based on, which changes only with that commit and the way it is built.
+      - name: Key the linux-arm base build
+        id: linux-arm-base
+        shell: bash
+        run: |
+          inputs="$(git ls-files -s -- eng/armv6/Dockerfile eng/armv6/scripts/build-runtime.sh \
+            eng/armv6/scripts/build-linux-arm-base.sh | sha256sum | cut -c1-16)"
+          echo "key=m2-linux-arm-base-${{ matrix.arch }}-$(cat eng/armv6/upstream-base)-$inputs" >> "$GITHUB_OUTPUT"
+          echo "path=$ARMV6_HOST_WORK/work/linux-arm-base-bin" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: linux-arm-base-cache
+        with:
+          path: ${{ steps.linux-arm-base.outputs.path }}
+          key: ${{ steps.linux-arm-base.outputs.key }}
+
+      - name: Fetch the upstream base
+        if: steps.linux-arm-base-cache.outputs.cache-hit != 'true'
+        run: git fetch --no-tags --depth=1 origin "$(cat eng/armv6/upstream-base)"
+
+      - name: Build the linux-arm ILC and framework of the upstream base
+        if: steps.linux-arm-base-cache.outputs.cache-hit != 'true'
+        run: eng/armv6/dev.sh run env LINUX_ARM_BASE_BIN=/work/linux-arm-base-bin /kit/m2/m2.sh sysroot-armv7 linux-arm-base
+
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.linux-arm-base-cache.outputs.cache-hit != 'true'
+        with:
+          path: ${{ steps.linux-arm-base.outputs.path }}
+          key: ${{ steps.linux-arm-base.outputs.key }}
+
       - name: Run M2 steps
         run: >-
-          eng/armv6/dev.sh run env LINUX_ARM_BIN=/work/linux-arm-bin /kit/m2/m2.sh
-          build-armv6-jit-release build-armv6-jit-checked jit-defines sysroot-armv6 sysroot-armv7 corpus
-          jit-zero-diff emitter-tests methods-armv6 exec-armv6 methods-armv7 exec-armv7 collect manifest
+          eng/armv6/dev.sh run env LINUX_ARM_BIN=/work/linux-arm-bin LINUX_ARM_BASE_BIN=/work/linux-arm-base-bin
+          /kit/m2/m2.sh build-armv6-jit-release build-armv6-jit-checked jit-defines sysroot-armv6 sysroot-armv7
+          corpus aot-zero-diff emitter-tests methods-armv6 exec-armv6 methods-armv7 exec-armv7 collect manifest
 
       - name: Collect logs
         if: always()
@@ -289,7 +316,7 @@ jobs:
           eng/armv6/dev.sh info | sudo tee "$ARMV6_HOST_WORK/work/logs/image.txt" > /dev/null || true
           # The summaries and results of each step, without the per-method outputs.
           (cd "$ARMV6_HOST_WORK/work" &&
-            sudo find m2 jit-zero-diff/run -maxdepth 3 -not -path '*/rows/*' -not -path 'm2/emitter/*/*' \
+            sudo find m2 aot-zero-diff -maxdepth 3 -not -path '*/rows/*' -not -path 'm2/emitter/*/*' \
               \( -name '*.json' -o -name '*.jsonl' -o -name '*.tsv' -o -name '*.txt' \)) > "$RUNNER_TEMP/m2-files.txt" || true
           sudo tar -C "$ARMV6_HOST_WORK/work" --ignore-failed-read -czf "$RUNNER_TEMP/m2-logs.tar.gz" logs -T "$RUNNER_TEMP/m2-files.txt"
           sudo chown "$(id -u)" "$RUNNER_TEMP/m2-logs.tar.gz"

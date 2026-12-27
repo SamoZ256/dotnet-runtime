@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Manifests and comparisons of native build outputs for zero-diff.sh and jit-zero-diff.sh.
+"""Manifests and comparisons of build outputs for zero-diff.sh and aot-zero-diff.sh.
 
   zero-diff.py manifest DIR            print a JSON manifest of every file under DIR
   zero-diff.py compare BASE HEAD       compare two manifests; exit 1 on a difference
