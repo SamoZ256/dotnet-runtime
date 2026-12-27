@@ -337,3 +337,42 @@ To add a corpus method, add it to `stress.py`, or add its file to `bringup.txt`,
 ASSEMBLY` prints for it to `bringup.tsv` after reviewing their status. A method that compiles
 although its row says `nyi`, or fails with a message its reason does not list, fails
 `methods-armv6`.
+
+## ELF, relocations and calls (M3)
+
+`m3/m3.sh STEP...` runs the M3 steps (`m3/m3.sh --list`) like `m2.sh` and records them in
+`/work/logs/m3/results.jsonl`. So far:
+
+```bash
+/kit/m3/m3.sh sysroot-armv6 sysroot-armv7 toolchain-versions linker-conformance manifest
+```
+
+- `sysroot-armv6` and `sysroot-armv7` are the sysroot steps of the other runners
+  (`scripts/sysroot-steps.sh`).
+- `toolchain-versions` fails unless the linkers that `armv6-cc` runs are ld.lld 18.1.3
+  (`-fuse-ld=lld`) and GNU ld 2.42 (`-fuse-ld=bfd`), the assembler is GNU as 2.42 and
+  `qemu-arm` is 8.2.2: the versions `linker-conformance` was proved with. The image does not
+  pin them.
+- `linker-conformance` (`m3/linker/run.sh [ROW...]`) assembles the fixtures in `m3/linker`
+  for ARMv6KZ, links each with `m3/linker/harness.c` into a PIE with `-z text`, by lld and by
+  GNU ld, gates every object (the fixtures with `--relocations armv6 --require-vfp-args`) and
+  executable, and runs the executables under `arm1176`. The harness checks the result of each
+  case, and each loaded address against the one that `dlsym` computes from the symbol table.
+  Each row prints the linker behaviour it proves as `fact` lines, collected in
+  `/work/m3/linker/facts.txt`; the outputs of a row are in `/work/m3/linker/ROW/`.
+- `manifest` adds the linkers and the SHA-256 of the facts to the manifest of the run.
+
+| Row | Kind | Checks |
+|---|---|---|
+| `near` | positive | `bl` (R_ARM_CALL) and `b`, `blne`, `bne` (R_ARM_JUMP24) to another object become direct branches that keep their condition. |
+| `plt` | positive | `bl` and `b` to `strlen` go to its PLT entry, which writes only r12 and pc. |
+| `island` | positive | The 16-byte address island of the ARMv6 JIT (`ldr rX, [pc, #4]; add rX, pc, rX; b .+8; .word S - .`, R_ARM_REL32 under `$d`) loads the address of a function in another section, of data, and of data in another object. |
+| `far` | positive | `bl` and `b` across 33 MiB of padding go through a veneer, lld's `__ARMv4PILongBXThunk_*` or GNU ld's `__*_veneer`, that leaves r0-r11, sp and lr intact and changes r12; an island loads the far address. |
+| `island-mapping` | negative | Without `$d`, the island works, but the gate decodes its linked word, and `--relocations armv6` flags its object. |
+| `call-cond` | negative | R_ARM_CALL on `blne` loses the condition: lld writes `bl`, GNU ld `bleq`. |
+| `abs32-text` | negative | R_ARM_ABS32 in `.text` fails both PIE links with `-z text`; with `-z notext` they get DT_TEXTREL, which the gate flags. |
+| `thumb-jump24` | negative | lld refuses R_ARM_THM_JUMP24 to an A32 function when no input is ARMv6T2 or later; GNU ld adds a Thumb stub, which the gate flags. |
+| `v7-input` | negative | One input tagged ARMv7 turns every lld veneer into movw/movt (`__ARMV7PILongThunk_*`), which the gate flags and `arm1176` traps; GNU ld keeps A32 veneers, but merges the build attributes to v7, which `--attributes-only` flags. |
+
+The ISA gate's own fixtures, including those of the alignment, relocation and VFP argument
+checks, run in the `isa-selftest` step of `m1.sh`.
