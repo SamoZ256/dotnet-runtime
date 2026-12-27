@@ -14,12 +14,18 @@ namespace ILCompiler
         public MethodDesc Method { get; }
 
         public CodeGenerationFailedException(MethodDesc method)
-            : this(method, null)
+            : this(method, inner: null)
         {
         }
 
         public CodeGenerationFailedException(MethodDesc method, Exception inner)
             : base(string.Format(MessageText, method), inner)
+        {
+            Method = method;
+        }
+
+        public CodeGenerationFailedException(MethodDesc method, string reason)
+            : base(string.Format(MessageText, method) + ": " + reason)
         {
             Method = method;
         }

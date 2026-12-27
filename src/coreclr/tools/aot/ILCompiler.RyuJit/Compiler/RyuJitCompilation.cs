@@ -126,6 +126,11 @@ namespace ILCompiler
             if ((_compilationOptions & RyuJitCompilationOptions.ControlFlowGuardAnnotations) != 0)
                 options |= ObjectWritingOptions.ControlFlowGuard;
 
+            // Methods that failed to compile for ARMv6 only have placeholder code, and their errors fail the
+            // compilation: write no object.
+            if (NodeFactory.Target.IsArmV6 && _logger.HasLoggedErrors)
+                return;
+
             ObjectWriter.ObjectWriter.EmitObject(outputFile, nodes, NodeFactory, options, dumper, _logger, InstructionSetSupport);
         }
 
@@ -237,6 +242,11 @@ namespace ILCompiler
                 {
                     exception = ex;
                 }
+                catch (CodeGenerationFailedException ex) when (NodeFactory.Target.IsArmV6)
+                {
+                    FailArmV6Method(methodCodeNodeNeedingCode, ex);
+                    return;
+                }
             }
 
             if (exception != null)
@@ -254,8 +264,36 @@ namespace ILCompiler
 
                 // Try to compile the method again, but with a throwing method body this time.
                 MethodIL throwingIL = TypeSystemThrowingILEmitter.EmitIL(method, exception);
-                corInfo.CompileMethod(methodCodeNodeNeedingCode, throwingIL);
+                try
+                {
+                    corInfo.CompileMethod(methodCodeNodeNeedingCode, throwingIL);
+                }
+                catch (CodeGenerationFailedException ex) when (NodeFactory.Target.IsArmV6)
+                {
+                    FailArmV6Method(methodCodeNodeNeedingCode, ex, exception);
+                }
             }
+        }
+
+        private void FailArmV6Method(MethodCodeNode methodCodeNode, CodeGenerationFailedException exception, TypeSystemException throwingBodyReason = null)
+        {
+            string message = exception.Message;
+            if (throwingBodyReason != null)
+                message += $", compiling it to always throw because: {throwingBodyReason.Message}";
+
+            if (exception.InnerException is Exception inner)
+            {
+                // Not a failure of the JIT, but of the compiler while the JIT asked it about the method.
+                Logger.LogError($"{message}: {inner}", 1005, methodCodeNode.Method);
+            }
+            else
+            {
+                Logger.LogError(message, 1005);
+            }
+
+            // The error fails the compilation and no object is written, so the code only has to complete the
+            // dependency graph. It is not a body that throws because the ARMv6 JIT may not compile one either.
+            methodCodeNode.SetCode(new ObjectNode.ObjectData(Array.Empty<byte>(), Array.Empty<Relocation>(), 1, new ISymbolDefinitionNode[] { methodCodeNode }));
         }
     }
 

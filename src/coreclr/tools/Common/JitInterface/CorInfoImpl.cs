@@ -71,6 +71,8 @@ namespace Internal.JitInterface
 
         private ExceptionDispatchInfo _lastException;
 
+        private string _jitAssertion;
+
         private struct PgoInstrumentationResults
         {
             public PgoInstrumentationSchema* pSchema;
@@ -403,6 +405,12 @@ namespace Internal.JitInterface
                 char* szMessage = GetExceptionMessage(exception);
                 string message = szMessage != null ? new string(szMessage) : "JIT Exception";
                 throw new Exception(message);
+            }
+            if (_compilation.TypeSystemContext.Target.IsArmV6 && (result != CorJitResult.CORJIT_OK || _jitAssertion != null))
+            {
+                // On ARMv6, a method the JIT does not compile fails the compilation instead of getting a body that
+                // throws, and so does a method with a failed assertion, even if the JIT recovered from it.
+                throw new CodeGenerationFailedException(_methodCodeNode.Method, _jitAssertion ?? $"the JIT returned {result}");
             }
             if (result == CorJitResult.CORJIT_BADCODE)
             {
@@ -787,6 +795,7 @@ namespace Internal.JitInterface
             _debugLocInfos = null;
             _debugVarInfos = null;
             _lastException = null;
+            _jitAssertion = null;
 
 #if READYTORUN
             _inlinedMethods = null;
@@ -4608,6 +4617,14 @@ namespace Internal.JitInterface
         {
             Logger.LogMessage(Marshal.PtrToStringUTF8((IntPtr)szFile) + ":" + iLine);
             Logger.LogMessage(Marshal.PtrToStringUTF8((IntPtr)szExpr));
+
+            if (_compilation.TypeSystemContext.Target.IsArmV6)
+            {
+                // Breaking into the debugger would end the compiler process. The JIT goes on instead, and the method
+                // fails with its first assertion as the reason.
+                _jitAssertion ??= $"{Marshal.PtrToStringUTF8((IntPtr)szExpr).TrimEnd()} at {Marshal.PtrToStringUTF8((IntPtr)szFile)}:{iLine}";
+                return 0;
+            }
 
             return 1;
         }
