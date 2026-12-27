@@ -1636,7 +1636,14 @@ void CodeGen::genEmitHelperCall(unsigned helper, int argSize, emitAttr retSize, 
     params.argSize = argSize;
     params.retSize = retSize;
 
-    if (!addr || !validImmForBL((ssize_t)addr))
+    bool callThroughRegister = (addr == nullptr) || !validImmForBL((ssize_t)addr);
+#ifdef TARGET_ARMV6
+    // The stack probe helper preserves r12, which may hold the secret stub argument or the zeroed initReg in the
+    // prolog, but the linker's long branch veneer for a BL clobbers it.
+    callThroughRegister |= (helper == CORINFO_HELP_STACK_PROBE);
+#endif
+
+    if (callThroughRegister)
     {
         if (callTargetReg == REG_NA)
         {
@@ -1916,8 +1923,6 @@ void CodeGen::genAllocLclFrame(unsigned frameSize, regNumber initReg, bool* pIni
         }
         return;
     }
-
-    NYI_ARMV6("Stack probe");
 #endif // TARGET_ARMV6
 
     if (frameSize < pageSize)
