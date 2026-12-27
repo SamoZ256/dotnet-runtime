@@ -4,9 +4,9 @@
 #include <string.h>
 
 // GenericCache<Key, nint> (CompilerServices/GenericCache.cs) with the Key of
-// CachedInterfaceDispatch.cs, as the helpers read it: g_pDispatchCache points to the
-// cache, whose first field is the Entry[] table. Element 0 of the table holds the hash
-// shift; bucket i is element i + 1.
+// CachedInterfaceDispatch.cs, as the helpers read it: g_pDispatchCache (RuntimeInstance.cpp)
+// points to the cache, whose first field is the Entry[] table. Element 0 of the table holds
+// the hash shift; bucket i is element i + 1.
 #define BUCKETS 64
 #define HASH_SHIFT 26     // 32 - log2(BUCKETS)
 #define BUCKET_SIZE 8     // probes per lookup
@@ -26,7 +26,7 @@ static struct {
     void *table;
 } cache = { &table };
 
-void *g_pDispatchCache = &cache;
+extern void *g_pDispatchCache;
 
 struct dispatch_cell {
     uintptr_t mt, code;
@@ -50,6 +50,7 @@ static unsigned probe(uintptr_t cell, uintptr_t mt, unsigned n)
 
 static void reset_table(void)
 {
+    g_pDispatchCache = &cache;
     memset(&table, 0, sizeof(table));
     table.mt = 0x7AB1E000;
     table.length = BUCKETS + 1;

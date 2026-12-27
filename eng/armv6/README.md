@@ -177,9 +177,11 @@ Nothing else can be built for armv6 yet: the JIT and ILC do not emit A32 code.
 
 `scripts/helpers-harness.sh armv6|armv7 ARCHIVE ASMOFFSETS` links the assembly helpers of a
 `libRuntime` archive (write barriers, allocation, PInvoke, GC poll, stack probe, interface
-dispatch) into the C harness in `m1/helpers` and checks their exact results, one QEMU
-process per check. The interface dispatch checks follow a resolved target into the method,
-which `armv6` must enter at the address as it is and `armv7` with the Thumb bit set.
+dispatch) and the stub decoder `RhGetCodeTarget` into the C harness in `m1/helpers` and
+checks their exact results, one QEMU process per check. The interface dispatch checks follow
+a resolved target into the method, which `armv6` must enter at the address as it is and
+`armv7` with the Thumb bit set; `RhGetCodeTarget` must decode the A32 stubs on `armv6` and the
+Thumb-2 ones on `armv7`.
 
 The `armv6` workflow runs the M1 steps for every push in three jobs per host (`toolchain`,
 `armv6-native`, `armv7-zero-diff`). `m1-report` then compares the armv6 build with the

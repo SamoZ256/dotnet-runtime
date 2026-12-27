@@ -172,6 +172,7 @@ void test_dispatch_resolve(void);
 void test_interface_dispatch(void);
 void test_interface_dispatch_miss(void);
 void test_dispatch_null(void);
+void test_code_target(void);
 
 #endif // __ASSEMBLER__
 #endif // HARNESS_H

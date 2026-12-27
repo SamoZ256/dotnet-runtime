@@ -47,6 +47,7 @@ static const struct test {
     { "interface-dispatch", test_interface_dispatch },
     { "interface-dispatch-miss", test_interface_dispatch_miss },
     { "dispatch-null", test_dispatch_null },
+    { "code-target", test_code_target },
 };
 
 static unsigned checks, failures;

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Links the NativeAOT runtime's ARM assembly helpers from a libRuntime archive into the
-# harness in m1/helpers and checks their behaviour under qemu-arm, one process per check:
+# Links the NativeAOT runtime's ARM assembly helpers and its stub decoder RhGetCodeTarget
+# from a libRuntime archive into the harness in m1/helpers and checks their behaviour under
+# qemu-arm, one process per check:
 #
 #   helpers-harness.sh armv6|armv7 libRuntime.WorkstationGC.a AsmOffsets.inc
 #
@@ -20,6 +21,9 @@ esac
 [[ -f "$3" ]] || die "AsmOffsets.inc not found: $3"
 archive="$(realpath "$2")"
 offsets="$(realpath "$3")"
+# RuntimeInstance.cpp allocates with the operator new of the NativeAOT SDK.
+compat="$(dirname "$archive")/libstdc++compat.a"
+[[ -f "$compat" ]] || die "libstdc++compat.a not found next to $archive"
 export ROOTFS_DIR="${ROOTFS_DIR:-$WORK/sysroots/$profile}"
 check_rootfs "$ROOTFS_DIR" "$profile"
 src="$KIT/m1/helpers"
@@ -27,9 +31,11 @@ out="$WORK/helpers/$profile"
 rm -rf "$out"
 mkdir -p "$out/members"
 
-# ARM implements RhpPInvokeReturn in C++, so thread.cpp.o is linked too. It is compiled
-# with -ffunction-sections: --gc-sections keeps RhpPInvokeReturn and drops the rest.
-members=(WriteBarriers.S.o MiscStubs.S.o PInvoke.S.o AllocFast.S.o DispatchResolve.S.o thread.cpp.o)
+# ARM implements RhpPInvokeReturn in C++, so thread.cpp.o is linked too, and RhGetCodeTarget
+# needs MiscHelpers.cpp.o and RuntimeInstance.cpp.o. They are compiled with -ffunction-sections:
+# --gc-sections keeps these functions and what they use, and drops the rest.
+members=(WriteBarriers.S.o MiscStubs.S.o PInvoke.S.o AllocFast.S.o DispatchResolve.S.o thread.cpp.o
+  MiscHelpers.cpp.o RuntimeInstance.cpp.o)
 listing="$(llvm-ar t "$archive")" || die "Cannot read $archive"
 for member in "${members[@]}"; do
   [[ "$(grep -cFx "$member" <<<"$listing")" -eq 1 ]] || die "$archive must contain exactly one $member"
@@ -39,7 +45,7 @@ llvm-ar x --output="$out/members" "$archive" "${members[@]}"
 # harness's definition receive the call without changing any code.
 llvm-objcopy --weaken-symbol=RhpWaitForGC2 "$out/members/thread.cpp.o"
 cp "$offsets" "$out/AsmOffsets.inc"
-sha256sum "$archive" "$offsets" > "$out/inputs.sha256"
+sha256sum "$archive" "$offsets" "$compat" > "$out/inputs.sha256"
 
 if llvm-nm -u --format=just-symbols "$out/members/WriteBarriers.S.o" | grep -Fxq g_write_watch_table; then
   write_watch=1
@@ -58,7 +64,7 @@ for source in "$src"/*.c "$src"/*.S; do
   clang "${flags[@]}" -c "$source" -o "${objects[-1]}"
 done
 clang "${flags[@]}" -fuse-ld=lld -pie -Wl,--gc-sections "${objects[@]}" "${members[@]/#/$out/members/}" \
-  -o "$out/harness"
+  "$compat" -o "$out/harness"
 
 export ARM_PROFILE="$profile"
 mapfile -t checks < <("$KIT/scripts/qemu-run.sh" "$out/harness" --list)
