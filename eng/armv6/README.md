@@ -187,8 +187,9 @@ Nothing else can be built for armv6 yet: the JIT and ILC do not emit A32 code.
 dispatch) and the stub decoder `RhGetCodeTarget` into the C harness in `m1/helpers` and
 checks their exact results, one QEMU process per check. The interface dispatch checks follow
 a resolved target into the method, which `armv6` must enter at the address as it is and
-`armv7` with the Thumb bit set; `RhGetCodeTarget` must decode the A32 stubs on `armv6` and the
-Thumb-2 ones on `armv7`.
+`armv7` with the Thumb bit set; `RhGetCodeTarget` must decode the A32 stubs on `armv6`, and follow
+their jump through a range extension thunk of lld or GNU ld, of a PIE or not, unless a method starts
+at the thunk, and the Thumb-2 ones on `armv7`.
 
 `scripts/startup-harness.sh AOTSDK` links the runtime of an armv6 `aotsdk` directory, as an
 app is linked, with `m1/startup/managed.S`, which stands in for the output of ILC, and runs

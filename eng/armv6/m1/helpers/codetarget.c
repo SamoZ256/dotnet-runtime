@@ -91,6 +91,11 @@ static void check_stubs(void)
 
 // The A32 stubs of ARMv6, whose addresses do not have the Thumb bit.
 
+// RhGetCodeTarget reads the code that a stub jumps to, which may be a linker thunk. The stubs are in
+// the middle of this buffer, so that every jump lands in it, up to 32 MiB away either way.
+static uint32_t space[(64u << 20) / 4 + 1024];
+#define STUBS (&space[(32u << 20) / 4])
+
 // b to, at at: offset = SignExtend(imm24:'00'), relative to at + 8.
 static uint32_t a32_b(const uint32_t *at, uintptr_t to)
 {
@@ -111,10 +116,86 @@ static void a32_indirect_jump(uint32_t *at, const void *cell)
     at[3] = (uint32_t)((uintptr_t)cell - (uintptr_t)&at[3]);
 }
 
+// The range extension thunks of position-independent ARMv6 code, which the linker puts between a
+// branch and a target more than 32 MiB away. lld's __ARMv4PILongBXThunk_<symbol>:
+// ldr r12, [pc, #4]; add r12, pc, r12; bx r12; .word to - (address of the .word)
+static void lld_thunk(uint32_t *at, uintptr_t to)
+{
+    at[0] = A32_LDR_R12_PC_4;
+    at[1] = A32_ADD_R12_PC_R12;
+    at[2] = 0xE12FFF1Cu;
+    at[3] = (uint32_t)(to - (uintptr_t)&at[3]);
+}
+
+// GNU ld's __<symbol>_veneer: ldr r12, [pc]; add pc, pc, r12; .word to - (address of the add + 8)
+static void bfd_veneer(uint32_t *at, uintptr_t to)
+{
+    at[0] = 0xE59FC000u;
+    at[1] = 0xE08FF00Cu;
+    at[2] = (uint32_t)(to - ((uintptr_t)&at[1] + 8));
+}
+
+// The thunk of both linkers when the image is not position independent (-no-pie), lld's
+// __ARMv5LongLdrPcThunk_<symbol> and GNU ld's __<symbol>_veneer: ldr pc, [pc, #-4]; .word to
+static void absolute_thunk(uint32_t *at, uintptr_t to)
+{
+    at[0] = 0xE51FF004u;
+    at[1] = (uint32_t)to;
+}
+
+// A code manager whose one method starts at method_start. RuntimeInstance::FindMethodStartAddress
+// calls its virtual functions FindMethodInfo and GetMethodStartAddress, which are at these slots of
+// ICodeManager's vtable on ARM.
+#define SLOT_FIND_METHOD_INFO          1
+#define SLOT_GET_METHOD_START_ADDRESS  12
+#define CODE_MANAGER_SLOTS             16
+void RegisterCodeManager(void *code_manager, void *start, uint32_t size);
+
+typedef void (*virtual_function)(void);
+static virtual_function code_manager_vtable[CODE_MANAGER_SLOTS];
+static virtual_function *code_manager = code_manager_vtable;
+static void *method_start;
+
+static uintptr_t unexpected_virtual_call(void)
+{
+    fail("RhGetCodeTarget called another ICodeManager function than FindMethodInfo and GetMethodStartAddress");
+    return 0;
+}
+
+static bool find_method_info(void *self, void *pc, void *info)
+{
+    (void)self;
+    (void)pc;
+    (void)info;
+    return true;
+}
+
+static void *get_method_start_address(void *self, void *info)
+{
+    (void)self;
+    (void)info;
+    return method_start;
+}
+
+static void register_method(void *start, uint32_t size)
+{
+    for (unsigned i = 0; i < CODE_MANAGER_SLOTS; i++)
+        code_manager_vtable[i] = (virtual_function)unexpected_virtual_call;
+    code_manager_vtable[SLOT_FIND_METHOD_INFO] = (virtual_function)find_method_info;
+    code_manager_vtable[SLOT_GET_METHOD_START_ADDRESS] = (virtual_function)get_method_start_address;
+    method_start = start;
+    RegisterCodeManager(&code_manager, start, size);
+}
+
 static void check_stubs(void)
 {
-    uintptr_t base = (uintptr_t)region;
-    uint32_t *s = &region[8];
+    uintptr_t base = (uintptr_t)STUBS;
+    uint32_t *s = &STUBS[8];
+
+    if (!RegisterUnboxingStubs(STUBS, 64 * sizeof(uint32_t))) {
+        fail("RegisterUnboxingStubs");
+        return;
+    }
 
     s[0] = A32_ADD_R0_R0_4;
     s[1] = a32_b(&s[1], base + 0x1000);
@@ -122,7 +203,7 @@ static void check_stubs(void)
     s[1] = a32_b(&s[1], base - 0x1000);
     expect_target("unboxing stub, jump backward", s, base - 0x1000);
 
-    s = &region[16];
+    s = &STUBS[16];
     s[0] = a32_b(&s[0], base + 0x2000);
     expect_target("jump stub", s, base + 0x2000);
     s[0] = 0xEA7FFFFFu;
@@ -130,19 +211,59 @@ static void check_stubs(void)
     s[0] = 0xEA800000u;
     expect_target("jump stub, farthest backward", s, (uintptr_t)s + 8 - 0x2000000u);
 
-    s = &region[24];
+    s = &STUBS[24];
     a32_indirect_jump(s, &region[0]);
     expect_target("indirect jump stub, cell before it", s, CELL_BEFORE);
     a32_indirect_jump(s, &region[63]);
     expect_target("indirect jump stub, cell after it", s, CELL_AFTER);
 
-    s = &region[32];
+    s = &STUBS[32];
     s[0] = A32_ADD_R0_R0_4;
     a32_indirect_jump(&s[1], &region[0]);
     expect_target("unboxing stub, indirect jump", s, CELL_BEFORE);
 
+    // A jump to a linker thunk returns the target of the thunk.
+    uint32_t *thunk = &STUBS[0x1000];
+    uintptr_t far = base + 0x6000000u;
+    uint32_t *unboxing = &STUBS[48];
+    unboxing[0] = A32_ADD_R0_R0_4;
+    unboxing[1] = a32_b(&unboxing[1], (uintptr_t)thunk);
+    uint32_t *jump = &STUBS[56];
+    jump[0] = a32_b(&jump[0], (uintptr_t)thunk);
+    lld_thunk(thunk, far);
+    expect_target("unboxing stub, lld thunk", unboxing, far);
+    expect_target("jump stub, lld thunk", jump, far);
+    lld_thunk(thunk, base - 0x6000000u);
+    expect_target("jump stub, lld thunk backward", jump, base - 0x6000000u);
+    bfd_veneer(thunk, far);
+    expect_target("unboxing stub, GNU ld veneer", unboxing, far);
+    expect_target("jump stub, GNU ld veneer", jump, far);
+    bfd_veneer(thunk, base - 0x6000000u);
+    expect_target("jump stub, GNU ld veneer backward", jump, base - 0x6000000u);
+    absolute_thunk(thunk, far);
+    expect_target("unboxing stub, thunk of a non-PIE link", unboxing, far);
+    expect_target("jump stub, thunk of a non-PIE link", jump, far);
+    absolute_thunk(thunk, base - 0x6000000u);
+    expect_target("jump stub, thunk of a non-PIE link backward", jump, base - 0x6000000u);
+    thunk[0] = a32_b(&thunk[0], base + 0x3000);
+    expect_target("unboxing stub, lld thunk in branch range", unboxing, base + 0x3000);
+    expect_target("jump stub, lld thunk in branch range", jump, base + 0x3000);
+
+    // Code like a thunk that is not one.
+    lld_thunk(thunk, far);
+    thunk[2] = 0xE12FFF13u;
+    expect_target("jump to ldr r12, [pc, #4]; add r12, pc, r12; bx r3", jump, (uintptr_t)thunk);
+    bfd_veneer(thunk, far);
+    thunk[1] = A32_ADD_R12_PC_R12;
+    expect_target("jump to ldr r12, [pc]; add r12, pc, r12", jump, (uintptr_t)thunk);
+    thunk[0] = 0xEB000000u | (a32_b(&thunk[0], base + 0x3000) & 0xFFFFFFu);
+    expect_target("jump to bl", jump, (uintptr_t)thunk);
+    absolute_thunk(thunk, far);
+    thunk[0] = 0xE51FF008u;
+    expect_target("jump to ldr pc, [pc, #-8]", jump, (uintptr_t)thunk);
+
     // Anything else is returned as it is.
-    s = &region[40];
+    s = &STUBS[40];
     s[0] = 0xEB000000u | (a32_b(&s[0], base + 0x1000) & 0xFFFFFFu);
     expect_target("bl", s, (uintptr_t)s);
     s[0] = 0x1A000000u | (a32_b(&s[0], base + 0x1000) & 0xFFFFFFu);
@@ -164,6 +285,29 @@ static void check_stubs(void)
     outside[0] = A32_ADD_R0_R0_4;
     outside[1] = a32_b(&outside[1], base + 0x1000);
     expect_target("unboxing stub outside the region", outside, (uintptr_t)outside);
+
+    // An .ARM.exidx entry has no length, so the method before a thunk covers it, and the thunk is still
+    // followed. A method can also start like a thunk, which is not. The code manager stays registered, so
+    // this comes last.
+    register_method(&thunk[-8], 12 * sizeof(uint32_t));
+    lld_thunk(thunk, far);
+    expect_target("jump to an lld thunk that a method covers", jump, far);
+    bfd_veneer(thunk, far);
+    expect_target("jump to a GNU ld veneer that a method covers", jump, far);
+    absolute_thunk(thunk, far);
+    expect_target("jump to a thunk of a non-PIE link that a method covers", jump, far);
+    thunk[0] = a32_b(&thunk[0], base + 0x3000);
+    expect_target("jump to an lld thunk in branch range that a method covers", jump, base + 0x3000);
+
+    method_start = thunk;
+    lld_thunk(thunk, far);
+    expect_target("jump to a method that starts like an lld thunk", jump, (uintptr_t)thunk);
+    bfd_veneer(thunk, far);
+    expect_target("jump to a method that starts like a GNU ld veneer", jump, (uintptr_t)thunk);
+    absolute_thunk(thunk, far);
+    expect_target("jump to a method that starts like a thunk of a non-PIE link", jump, (uintptr_t)thunk);
+    thunk[0] = a32_b(&thunk[0], base + 0x3000);
+    expect_target("jump to a method that starts with b", jump, (uintptr_t)thunk);
 }
 
 #endif
