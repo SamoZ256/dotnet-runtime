@@ -116,7 +116,7 @@ FCIMPL1(void *, RhGetTargetOfUnboxingAndInstantiatingStub, void * pUnboxStub)
 }
 FCIMPLEND
 
-#if TARGET_ARM
+#if defined(TARGET_ARM) && !defined(TARGET_ARMV6)
 //*****************************************************************************
 //  Extract the 16-bit immediate from ARM Thumb2 Instruction (format T2_N)
 //*****************************************************************************
@@ -162,7 +162,7 @@ inline int32_t GetThumb2BlRel24(uint16_t * p)
     // Sign-extend and return
     return (ret << 7) >> 7;
 }
-#endif // TARGET_ARM
+#endif // TARGET_ARM && !TARGET_ARMV6
 
 #if TARGET_ARM64
 //*****************************************************************************
@@ -246,6 +246,30 @@ FCIMPL1(uint8_t *, RhGetCodeTarget, uint8_t * pCodeOrg)
         int32_t distToTarget = *(int32_t *)&pCode[1];
         uint8_t * pTarget = pCode + 5 + distToTarget;
         return pTarget;
+    }
+
+#elif defined(TARGET_ARMV6)
+    UNREFERENCED_PARAMETER(unboxingStub);
+    uint32_t * pCode = (uint32_t *)pCodeOrg;
+    // is this "add r0,r0,#4"?
+    if (pCode[0] == 0xe2800004)
+    {
+        // unboxing sequence
+        pCode++;
+    }
+    // is this an indirect jump through a cell?
+    // ldr r12,[pc,#4]; add r12,pc,r12; ldr pc,[r12]; .word cell - (address of the .word)
+    if (pCode[0] == 0xe59fc004 && pCode[1] == 0xe08fc00c && pCode[2] == 0xe59cf000)
+    {
+        uint8_t ** pIatCell = (uint8_t **)((uint8_t *)(pCode + 3) + (int32_t)pCode[3]);
+        return *pIatCell;
+    }
+    // is this a relative jump, either a jump stub or the jump of an unboxing stub?
+    else if ((pCode[0] & 0xff000000) == 0xea000000)
+    {
+        // b: offset = SignExtend(imm24:'00', 32), relative to the instruction + 8
+        int32_t distToTarget = ((int32_t)(pCode[0] << 8)) >> 6;
+        return (uint8_t *)pCode + 8 + distToTarget;
     }
 
 #elif TARGET_ARM
