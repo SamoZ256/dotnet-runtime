@@ -14,7 +14,12 @@ paired with the records by index, and every word must:
   1. equal what LLVM MC assembles from its record (ARMv6KZ, ARM1176, the ISA gate's strict features);
   2. equal what GNU as assembles from it, apart from the equivalent encodings in GNU_EQUIVALENT;
   3. decode with LLVM MC to text that LLVM MC assembles back to the same word;
-  4. pass the ISA gate, written as an .inst word.
+  4. pass the ISA gate with --relocations armv6, written as an .inst word.
+A record that refers to the undefined symbol 'target' ('bl target', '.word target - .') describes a
+word with a relocation. The assemblers must give it the relocation that ILC writes for the word in its
+object (DIR/SECTION/host.o), and the word they assemble is compared with the word in that object, which
+holds the relocation's inline addend. A '.word' record is data: it is not decoded, and the gate gets it
+as data.
 A negative section must fail the compilation at the NYI_ARMV6, or at the check that also stops a Release
 JIT, that NEGATIVE names, after its A32NEG line. ILC must exit with 1 and report the method as failed with
 the Checked JIT's assertion, at a source line that the check finds in REPO. The predicates section must
@@ -37,7 +42,7 @@ import tempfile
 sys.dont_write_bytecode = True
 
 POSITIVE = ["dp-imm", "dp-reg-shift", "dp-reg-shiftreg", "mul", "ext", "mem-am2", "mem-am3", "ldm", "branch",
-            "excl", "vfp", "fuzz"]
+            "address", "label", "call", "excl", "vfp", "fuzz"]
 
 # The failure each negative section must end in: 'nyi' for NYI_ARMV6, 'noway' for a NO_WAY, unreached or
 # noway_assert, which also stop a Release JIT; and text the message must contain.
@@ -91,6 +96,8 @@ NEGATIVE = {
     "neg-stm-base": ("noway", "A32 load/store multiple with writeback of a listed base register"),
     "neg-push-sp": ("noway", "SP in the register list"),
     "neg-pop-sp": ("noway", "SP in the register list"),
+    # ARM32 codegen reaches statics through relocatable handles, never through emitIns_R_C.
+    "neg-static-field-address": ("nyi", "Static field address"),
 }
 
 # Each predicate is checked against LLVM MC: the value is valid if every template assembles. 'same' also
@@ -171,6 +178,8 @@ CONSERVATIVE = {"vldst", "vi.vldr", "vi.vstr", "disp.float", "disp.double"}
 GNU_EQUIVALENT = []
 
 BKPT = 0xE7F001F0
+# An A32 NOP, which stands in for a data word while the words around it are decoded.
+A32_NOP = 0xE320F000
 START = [BKPT, BKPT, 0xE3A0C053]
 END = [0xE3A0C045, BKPT, BKPT]
 
@@ -204,23 +213,53 @@ def llvm_text(text):
     return f"{m.group(1)} #{offset - 8}"
 
 
+def section_relocations(ctx, elf, section, start=0, end=None):
+    """{word index from start: relocation type} for the relocations of a section in [start, end)."""
+    relocations = {}
+    for r in elf.find(ctx.gate.SHT_REL) + elf.find(ctx.gate.SHT_RELA):
+        if r.info != section.index:
+            continue
+        entry = 8 if r.type == ctx.gate.SHT_REL else 12
+        data = elf.contents(r)
+        for i in range(0, len(data) - entry + 1, entry):
+            offset = int.from_bytes(data[i:i + 4], "little")
+            if offset >= start and (end is None or offset < end):
+                relocations[(offset - start) // 4] = data[i + 4]
+    return relocations
+
+
 def text_words(ctx, path):
-    """The words of .text of an object, and the number of relocations against it."""
+    """The words of .text of an object, and its relocations by word index."""
     with open(path, "rb") as f:
         elf = ctx.gate.Elf(memoryview(f.read()))
     text = [s for s in elf.sections if s.name == ".text"]
     if len(text) != 1:
         raise ValueError(f"{path} has {len(text)} .text sections")
     data = bytes(elf.contents(text[0]))
-    relocations = sum(len(elf.contents(r)) // (8 if r.type == ctx.gate.SHT_REL else 12)
-                      for r in elf.find(ctx.gate.SHT_REL) + elf.find(ctx.gate.SHT_RELA) if r.info == text[0].index)
-    return [int.from_bytes(data[i:i + 4], "little") for i in range(0, len(data), 4)], relocations
+    return [int.from_bytes(data[i:i + 4], "little") for i in range(0, len(data), 4)], \
+        section_relocations(ctx, elf, text[0])
+
+
+def method_words(ctx, path):
+    """The words of the single managed method in an ILC object, and its relocations by word index."""
+    with open(path, "rb") as f:
+        elf = ctx.gate.Elf(memoryview(f.read()))
+    methods = [(sym, elf.sections[sym.shndx]) for sym in elf.symbols() or []
+               if sym.type == ctx.gate.STT_FUNC and sym.size and sym.shndx < len(elf.sections)
+               and elf.sections[sym.shndx].name == "__managedcode"]
+    if len(methods) != 1:
+        raise ValueError(f"{len(methods)} managed methods in {path}")
+    sym, section = methods[0]
+    start = sym.value & ~1
+    data = bytes(elf.contents(section)[start:start + sym.size])
+    return [int.from_bytes(data[i:i + 4], "little") for i in range(0, len(data) - len(data) % 4, 4)], \
+        section_relocations(ctx, elf, section, start, start + sym.size)
 
 
 def assemble(ctx, lines, tool):
-    """Assembles one instruction per line. Returns (words, problems): a word or None per line, and the
-    diagnostics per line index. A line the assembler rejects is replaced by a placeholder word and the rest
-    assembled again, so the words stay in place."""
+    """Assembles one instruction per line. Returns (words, problems, relocations): a word or None per line,
+    the diagnostics per line index and the relocation type per line index. A line the assembler rejects is
+    replaced by a placeholder word and the rest assembled again, so the words stay in place."""
     problems = collections.defaultdict(list)
     lines = list(lines)
     for _ in range(3):
@@ -246,11 +285,9 @@ def assemble(ctx, lines, tool):
                         bad.add(index)
             if rc == 0 and not bad:
                 words, relocations = text_words(ctx, obj)
-                if relocations:
-                    raise ValueError(f"{tool} left {relocations} relocations in .text")
                 if len(words) != len(lines):
                     raise ValueError(f"{tool} assembled {len(lines)} lines into {len(words)} words")
-                return [None if i in problems else w for i, w in enumerate(words)], problems
+                return [None if i in problems else w for i, w in enumerate(words)], problems, relocations
             if not bad:
                 raise ValueError(f"{tool} failed without a diagnostic for a line: {err.strip()[:300]}")
             for index in bad:
@@ -316,19 +353,26 @@ def reassemble(ctx, texts):
     return words, problems
 
 
-def gate_violations(ctx, words):
-    """Runs the ISA gate over the words. Returns the violations per word index."""
+def gate_violations(ctx, words, data=frozenset(), relocations=None):
+    """Runs the ISA gate over the words, the indexes in data as data words, with the relocations given by
+    word index. Returns the violations per word index."""
     found = collections.defaultdict(list)
+    relocations = relocations or {}
     with tempfile.TemporaryDirectory(dir=ctx.args.out) as tmp:
         source = os.path.join(tmp, "gate.s")
         obj = os.path.join(tmp, "gate.o")
         report = os.path.join(tmp, "gate.json")
         with open(source, "w") as f:
-            f.write(".syntax unified\n.arm\n.text\n" + "".join(f".inst 0x{w:08x}\n" for w in words))
+            f.write(".syntax unified\n.arm\n.text\n")
+            for i, w in enumerate(words):
+                if i in relocations:
+                    f.write(f".reloc ., {ctx.gate.relocation_name(relocations[i])}, target\n")
+                f.write(f"{'.word' if i in data else '.inst'} 0x{w:08x}\n")
         rc, _, err = run(["llvm-mc", "-filetype=obj", *ctx.gate.STRICT, "-o", obj, source])
         if rc != 0:
             raise ValueError(f"wrapping the words for the ISA gate: {err.strip()[:300]}")
-        rc, _, err = run([sys.executable, ctx.args.gate, "--quiet", "--json", report, obj], timeout=3600)
+        rc, _, err = run([sys.executable, ctx.args.gate, "--quiet", "--relocations", "armv6", "--json", report, obj],
+                         timeout=3600)
         if rc not in (0, 1) or not os.path.exists(report):
             raise ValueError(f"the ISA gate failed to run (exit status {rc}): {err.strip()[:300]}")
         with open(report) as f:
@@ -433,6 +477,16 @@ def check_positive(ctx, section):
         return [{"section": section, "kind": "section",
                  "errors": [f"found {len(starts)} start and {len(ends)} end markers in {len(stream)} words"]}]
     words = stream[starts[0] + len(START):ends[0]]
+    first = starts[0] + len(START)
+    object_stream, object_relocations = method_words(ctx, os.path.join(ctx.args.out, section, "host.o"))
+    if len(object_stream) != len(stream):
+        return [{"section": section, "kind": "section",
+                 "errors": [f"the object holds {len(object_stream)} words of code, JitRawHexCode {len(stream)}"]}]
+    object_words = object_stream[first:ends[0]]
+    relocated = {i - first: kind for i, kind in object_relocations.items() if first <= i < ends[0]}
+    outside = sorted(i for i in object_relocations if not first <= i < ends[0])
+    if outside:
+        errors.append(f"relocations outside the tested words, at words {outside[:10]}")
     if set(records) != set(range(len(words))):
         missing = sorted(set(range(len(words))) - set(records))[:10]
         extra = sorted(set(records) - set(range(len(words))))[:10]
@@ -442,15 +496,28 @@ def check_positive(ctx, section):
         return [{"section": section, "kind": "section", "errors": errors}]
 
     expected = [records[i] for i in range(len(words))]
-    llvm_words, llvm_problems = assemble(ctx, [llvm_text(t) for t in expected], "llvm")
-    gas_words, gas_problems = assemble(ctx, expected, "gas")
-    decoded, decode_problems = decode(ctx, words)
+    data = {i for i, t in enumerate(expected) if t.startswith(".word")}
+    llvm_words, llvm_problems, llvm_relocations = assemble(ctx, [llvm_text(t) for t in expected], "llvm")
+    gas_words, gas_problems, gas_relocations = assemble(ctx, expected, "gas")
+    decoded, decode_problems = decode(ctx, [A32_NOP if i in data else w for i, w in enumerate(words)])
     reassembled, reassemble_problems = reassemble(ctx, decoded)
-    violations = gate_violations(ctx, words)
+    violations = gate_violations(ctx, words, data, relocated)
 
     for i, (text, word) in enumerate(zip(expected, words)):
         r = {"section": section, "kind": "record", "index": i, "expected": text, "form": form_of(text),
-             "word": f"{word:08x}", "decoded": decoded[i], "errors": [], "notes": []}
+             "word": f"{word:08x}", "decoded": None if i in data else decoded[i], "errors": [], "notes": []}
+        # A relocated word is compared in the object, where it holds the relocation's inline addend.
+        kind = relocated.get(i)
+        if kind is not None or i in llvm_relocations or i in gas_relocations:
+            r["relocation"] = ctx.gate.relocation_name(kind) if kind is not None else None
+            r["object_word"] = f"{object_words[i]:08x}"
+            for tool, relocations in (("llvm-mc", llvm_relocations), ("GNU as", gas_relocations)):
+                if relocations.get(i) != kind:
+                    name = ctx.gate.relocation_name(relocations[i]) if i in relocations else "no relocation"
+                    r["errors"].append(f"{tool} gives {name}, ILC {r['relocation'] or 'no relocation'}")
+            word = object_words[i]
+        elif object_words[i] != word:
+            r["errors"].append(f"the object holds {object_words[i]:08x}")
         r["errors"] += llvm_problems.get(i, [])
         if llvm_words[i] is not None and llvm_words[i] != word:
             r["errors"].append(f"llvm-mc encodes {llvm_words[i]:08x}")
@@ -462,10 +529,11 @@ def check_positive(ctx, section):
                 r["notes"].append(f"GNU as encodes {gas_words[i]:08x}: {reasons[0]}")
             else:
                 r["errors"].append(f"GNU as encodes {gas_words[i]:08x}")
-        r["errors"] += decode_problems.get(i, [])
-        r["errors"] += reassemble_problems.get(i, [])
-        if decoded[i] is not None and reassembled[i] is not None and reassembled[i] != word:
-            r["errors"].append(f"'{decoded[i]}' reassembles to {reassembled[i]:08x}")
+        if i not in data:
+            r["errors"] += decode_problems.get(i, [])
+            r["errors"] += reassemble_problems.get(i, [])
+            if decoded[i] is not None and reassembled[i] is not None and reassembled[i] != words[i]:
+                r["errors"].append(f"'{decoded[i]}' reassembles to {reassembled[i]:08x}")
         r["errors"] += violations.get(i, [])
         results.append(r)
     return results
