@@ -269,7 +269,39 @@ FCIMPL1(uint8_t *, RhGetCodeTarget, uint8_t * pCodeOrg)
     {
         // b: offset = SignExtend(imm24:'00', 32), relative to the instruction + 8
         int32_t distToTarget = ((int32_t)(pCode[0] << 8)) >> 6;
-        return (uint8_t *)pCode + 8 + distToTarget;
+        uint32_t * pTarget = (uint32_t *)((uint8_t *)pCode + 8 + distToTarget);
+
+        // is the jump to a range extension thunk the linker placed for a target out of branch range?
+        uint8_t * pThunkTarget = NULL;
+        // lld: ldr r12,[pc,#4]; add r12,pc,r12; bx r12; .word target - (address of the .word)
+        if (pTarget[0] == 0xe59fc004 && pTarget[1] == 0xe08fc00c && pTarget[2] == 0xe12fff1c)
+        {
+            pThunkTarget = (uint8_t *)(pTarget + 3) + (int32_t)pTarget[3];
+        }
+        // GNU ld: ldr r12,[pc]; add pc,pc,r12; .word target - (address of the add + 8)
+        else if (pTarget[0] == 0xe59fc000 && pTarget[1] == 0xe08ff00c)
+        {
+            pThunkTarget = (uint8_t *)(pTarget + 1) + 8 + (int32_t)pTarget[2];
+        }
+        // lld and GNU ld, when the image is not position independent: ldr pc,[pc,#-4]; .word target
+        else if (pTarget[0] == 0xe51ff004)
+        {
+            pThunkTarget = *(uint8_t **)(pTarget + 1);
+        }
+        // lld, when the thunk itself is in branch range of the target: b target
+        else if ((pTarget[0] & 0xff000000) == 0xea000000)
+        {
+            pThunkTarget = (uint8_t *)pTarget + 8 + (((int32_t)(pTarget[0] << 8)) >> 6);
+        }
+
+        // A method can start with the same instructions. A thunk can appear to be part of a method, since an
+        // .ARM.exidx entry has no length and so covers a thunk that follows the last method.
+        if (pThunkTarget != NULL && GetRuntimeInstance()->FindMethodStartAddress(pTarget) != (uint8_t *)pTarget)
+        {
+            return pThunkTarget;
+        }
+
+        return (uint8_t *)pTarget;
     }
 
 #elif TARGET_ARM
