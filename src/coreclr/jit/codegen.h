@@ -622,6 +622,24 @@ protected:
     void genWasmEmitterUnitTestsSimd();
 #endif
 
+#if defined(TARGET_ARMV6)
+    void genArmV6EmitterUnitTests(const char* sections);
+    void genArmV6EmitterUnitTestsDpImm(unsigned start);
+    void genArmV6EmitterUnitTestsDpRegShift(unsigned start);
+    void genArmV6EmitterUnitTestsDpRegShiftReg(unsigned start);
+    void genArmV6EmitterUnitTestsMul(unsigned start);
+    void genArmV6EmitterUnitTestsExt(unsigned start);
+    void genArmV6EmitterUnitTestsMemAm2(unsigned start);
+    void genArmV6EmitterUnitTestsMemAm3(unsigned start);
+    void genArmV6EmitterUnitTestsLdm(unsigned start);
+    void genArmV6EmitterUnitTestsBranch(unsigned start);
+    void genArmV6EmitterUnitTestsExcl(unsigned start);
+    void genArmV6EmitterUnitTestsVfp(unsigned start);
+    void genArmV6EmitterUnitTestsFuzz(unsigned start);
+    void genArmV6EmitterUnitTestsPredicates();
+    void genArmV6EmitterUnitTestsNegative(const char* sections);
+#endif
+
 #endif // defined(DEBUG)
 
 #ifdef TARGET_ARM64

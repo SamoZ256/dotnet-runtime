@@ -281,6 +281,7 @@ set( JIT_ARM64_SOURCES
 
 set( JIT_ARMV6_SOURCES
   ${JIT_ARM_SOURCES}
+  codegenarmv6test.cpp
   emitarma32.cpp
 )
 
