@@ -144,7 +144,7 @@ namespace Internal.JitInterface
             {
                 TargetArchitecture.X86 => "x86",
                 TargetArchitecture.X64 => "x64",
-                TargetArchitecture.ARM => "arm",
+                TargetArchitecture.ARM => target.IsArmV6 ? "armv6" : "arm",
                 TargetArchitecture.ARM64 => "arm64",
                 TargetArchitecture.Wasm32 => "wasm",
                 TargetArchitecture.Wasm64 => "wasm64",
@@ -154,7 +154,12 @@ namespace Internal.JitInterface
             };
 
             string targetOSComponent;
-            if (target.Architecture is TargetArchitecture.ARM64 or TargetArchitecture.ARM || target.IsWasm)
+            if (target.IsArmV6)
+            {
+                // clrjit_unix_armv6_<host>: the ARMv6 JIT is only built for Unix targets.
+                targetOSComponent = "unix";
+            }
+            else if (target.Architecture is TargetArchitecture.ARM64 or TargetArchitecture.ARM || target.IsWasm)
             {
                 targetOSComponent = "universal";
             }

@@ -82,6 +82,8 @@ namespace ILCompiler
 
             (TargetArchitecture targetArchitecture, TargetOS targetOS, TargetAbi targetAbi) =
                 Helpers.GetTargetSpec(Get(_command.TargetArchitecture), Get(_command.TargetOS));
+            if (targetAbi == TargetAbi.NativeAotArmV6)
+                throw new CommandLineException(SR.ArmV6ReadyToRunUnsupported);
 
             if (Get(_command.GenerateWasmDataObject) is string symbol)
             {

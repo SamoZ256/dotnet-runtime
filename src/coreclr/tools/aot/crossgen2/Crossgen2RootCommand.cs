@@ -346,7 +346,9 @@ namespace ILCompiler
 
             Console.WriteLine(string.Format(SR.SwitchWithDefaultHelp, "--targetos", string.Join("', '", Helpers.ValidOS), Helpers.GetTargetOS(null).ToString().ToLowerInvariant()));
             Console.WriteLine();
-            Console.WriteLine(string.Format(SR.SwitchWithDefaultHelp, "--targetarch", string.Join("', '", Helpers.ValidArchitectures), Helpers.GetTargetArchitecture(null).ToString().ToLowerInvariant()));
+            // armv6 is a NativeAOT target only, which crossgen2 rejects.
+            string[] validArchitectures = Array.FindAll(Helpers.ValidArchitectures, arch => arch != "armv6");
+            Console.WriteLine(string.Format(SR.SwitchWithDefaultHelp, "--targetarch", string.Join("', '", validArchitectures), Helpers.GetTargetArchitecture(null).ToString().ToLowerInvariant()));
             Console.WriteLine();
 
             string[] ValidObjFormats = ["pe", "macho", "wasm"];
@@ -364,7 +366,7 @@ namespace ILCompiler
             Console.WriteLine();
 
             Console.WriteLine(SR.InstructionSetHelp);
-            foreach (string arch in Helpers.ValidArchitectures)
+            foreach (string arch in validArchitectures)
             {
                 TargetArchitecture targetArch = Helpers.GetTargetArchitecture(arch);
                 bool first = true;

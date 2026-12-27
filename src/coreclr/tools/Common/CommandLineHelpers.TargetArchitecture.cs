@@ -40,7 +40,7 @@ internal static partial class Helpers
     {
         "x86" => TargetArchitecture.X86,
         "x64" or "amd64" => TargetArchitecture.X64,
-        "arm" or "armel" or "arm32" => TargetArchitecture.ARM,
+        "arm" or "armel" or "armv6" or "arm32" => TargetArchitecture.ARM,
         "arm64" => TargetArchitecture.ARM64,
         "wasm" or "wasm32" => TargetArchitecture.Wasm32,
         "wasm64" => TargetArchitecture.Wasm64,

@@ -589,7 +589,7 @@ namespace ILCompiler
             Utf8String nonGcStaticDataName = NodeFactory.NameMangler.NodeMangler.NonGCStatics(type);
             Utf8String gcStaticDataName = NodeFactory.NameMangler.NodeMangler.GCStatics(type);
             Utf8String threadStaticDataName = NodeFactory.NameMangler.NodeMangler.ThreadStatics(type);
-            bool isNativeAOT = Abi == TargetAbi.NativeAot;
+            bool isNativeAOT = Abi is TargetAbi.NativeAot or TargetAbi.NativeAotArmV6;
 
             bool hasNonGcStatics = NodeFactory.MetadataManager.HasNonGcStaticBase(defType);
             bool hasGcStatics = NodeFactory.MetadataManager.HasGcStaticBase(defType);

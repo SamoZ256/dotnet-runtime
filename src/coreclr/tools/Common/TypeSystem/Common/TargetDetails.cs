@@ -39,6 +39,10 @@ namespace Internal.TypeSystem
         /// model for armel execution model
         /// </summary>
         NativeAotArmel,
+        /// <summary>
+        /// model for ARMv6 execution model: A32 code for ARM1176 with VFPv2 instead of Thumb-2
+        /// </summary>
+        NativeAotArmV6,
     }
 
     /// <summary>
@@ -302,6 +306,17 @@ namespace Internal.TypeSystem
             get
             {
                 return Architecture is TargetArchitecture.Wasm32 or TargetArchitecture.Wasm64;
+            }
+        }
+
+        /// <summary>
+        /// Returns True if compiling for ARMv6, whose code is A32 rather than the Thumb-2 of the other ARM targets
+        /// </summary>
+        public bool IsArmV6
+        {
+            get
+            {
+                return Abi == TargetAbi.NativeAotArmV6;
             }
         }
 

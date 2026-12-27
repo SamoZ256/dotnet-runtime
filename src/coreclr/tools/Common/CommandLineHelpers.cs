@@ -20,7 +20,7 @@ namespace System.CommandLine
         public const string DefaultSystemModule = "System.Private.CoreLib";
 
         public static string[] ValidOS { get; } = ["windows", "linux", "freebsd", "openbsd", "osx", "maccatalyst", "ios", "iossimulator", "tvos", "tvossimulator", "android", "browser", "wasi"];
-        public static string[] ValidArchitectures { get; } = ["arm", "armel", "arm64", "x86", "x64", "riscv64", "loongarch64", "wasm", "wasm64"];
+        public static string[] ValidArchitectures { get; } = ["arm", "armel", "armv6", "arm64", "x86", "x64", "riscv64", "loongarch64", "wasm", "wasm64"];
 
         public static Dictionary<string, string> BuildPathDictionary(IReadOnlyList<Token> tokens, bool strict)
         {
@@ -96,11 +96,14 @@ namespace System.CommandLine
             TargetOS targetOS = GetTargetOS(targetOSToken);
             if (targetArchitecture == TargetArchitecture.X86 && targetOS != TargetOS.Windows)
                 throw new CommandLineException("Target architecture 'x86' is only supported on Windows");
+            if (targetArchitectureToken == "armv6" && (targetOS != TargetOS.Linux || targetOSToken is "android" or "openharmony"))
+                throw new CommandLineException("Target architecture 'armv6' is only supported on Linux");
 
             TargetAbi targetAbi = (targetOSToken, targetArchitectureToken) switch
             {
                 (_, "armel") => TargetAbi.NativeAotArmel,
                 ("android", "arm") => TargetAbi.NativeAotArmel,
+                (_, "armv6") => TargetAbi.NativeAotArmV6,
                 _ => TargetAbi.NativeAot,
             };
 
