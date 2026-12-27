@@ -428,7 +428,6 @@ void CodeGen::genCodeForBinary(GenTreeOp* treeNode)
 //
 void CodeGen::genLclHeap(GenTree* tree)
 {
-    NYI_ARMV6("localloc");
     assert(tree->OperIs(GT_LCLHEAP));
     assert(m_compiler->compLocallocUsed);
 
@@ -526,7 +525,18 @@ void CodeGen::genLclHeap(GenTree* tree)
             // The SP might already be in the guard page, must touch it BEFORE
             // the alloc, not after.
             GetEmitter()->emitIns_R_R_I(INS_ldr, EA_4BYTE, regCnt, REG_SP, 0);
+#ifdef TARGET_ARMV6
+            // A32 can only subtract a modified immediate constant, and LinearScan::BuildLclHeap gives this case
+            // no temporary register, so subtract the amount in parts.
+            unsigned chunks[4];
+            unsigned count = emitter::emitA32SplitImm((unsigned)amount, chunks);
+            for (unsigned i = 0; i < count; i++)
+            {
+                GetEmitter()->emitIns_R_I(INS_sub, EA_PTRSIZE, REG_SPBASE, (int)chunks[i]);
+            }
+#else
             inst_RV_IV(INS_sub, REG_SP, amount, EA_PTRSIZE);
+#endif
 
             lastTouchDelta = amount;
 

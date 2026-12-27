@@ -958,6 +958,7 @@ void CodeGen::genArmV6EmitterUnitTests(const char* sections)
         {"excl", &CodeGen::genArmV6EmitterUnitTestsExcl},
         {"barrier", &CodeGen::genArmV6EmitterUnitTestsBarrier},
         {"funclet", &CodeGen::genArmV6EmitterUnitTestsFunclet},
+        {"localloc", &CodeGen::genArmV6EmitterUnitTestsLocalloc},
         {"vfp", &CodeGen::genArmV6EmitterUnitTestsVfp},
         {"fuzz", &CodeGen::genArmV6EmitterUnitTestsFuzz},
     };
@@ -1892,6 +1893,82 @@ void CodeGen::genArmV6EmitterUnitTestsFunclet(unsigned start)
 
     a32StackAdjustments(theEmitter, log, INS_sub);
     a32StackAdjustments(theEmitter, log, INS_add);
+}
+
+//------------------------------------------------------------------------
+// genArmV6EmitterUnitTestsLocalloc: The instructions of localloc (genLclHeap), through the emitter calls that it
+// makes, with its count and temporary registers in low and high registers. Codegen may only set callee-saved
+// registers that the prolog saves, so the test uses the others.
+//
+void CodeGen::genArmV6EmitterUnitTestsLocalloc(unsigned start)
+{
+    emitter*   theEmitter = GetEmitter();
+    A32TestLog log(theEmitter, start);
+
+    struct Regs
+    {
+        regNumber count;
+        regNumber temp;
+    };
+    for (const Regs& regs : {Regs{REG_R0, REG_R1}, Regs{REG_R3, REG_R12}, Regs{REG_LR, REG_R2}})
+    {
+        const char* cnt = a32RegName(regs.count);
+        const char* tmp = a32RegName(regs.temp);
+
+        // Where the flags do not matter, the emitter sets them for low registers, as the Thumb-1 forms do.
+        const char* cntS = emitter::isLowRegister(regs.count) ? "s" : "";
+        const char* tmpS = emitter::isLowRegister(regs.temp) ? "s" : "";
+
+        // A size of zero gives null.
+        theEmitter->emitIns_R_R(INS_TEST, EA_4BYTE, regs.count, regs.count);
+        log.Expect("tst %s, %s", cnt, cnt);
+
+        // Up to four words are pushed.
+        inst_IV(INS_push, (unsigned)genRegMask(regs.count));
+        log.Expect("push {%s}", cnt);
+
+        // Less than a page is subtracted from SP after touching it, unless it must be zeroed.
+        theEmitter->emitIns_R_R_I(INS_ldr, EA_4BYTE, regs.count, REG_SPBASE, 0);
+        log.Expect("ldr %s, [sp, #0]", cnt);
+        a32StackAdjustments(theEmitter, log, INS_sub);
+
+        // A variable size is rounded up to 8 bytes.
+        inst_RV_IV(INS_add, regs.count, STACK_ALIGN - 1, EA_4BYTE);
+        log.Expect("add%s %s, %s, #7", cntS, cnt, cnt);
+        inst_RV_IV(INS_AND, regs.count, ~(STACK_ALIGN - 1), EA_4BYTE);
+        log.Expect("bic %s, %s, #7", cnt, cnt);
+
+        // Zeroing pushes two words at a time.
+        instGen_Set_Reg_To_Zero(EA_PTRSIZE, regs.temp);
+        log.Expect("mov%s %s, #0", tmpS, tmp);
+        inst_IV(INS_push, (unsigned)genRegMask(regs.temp));
+        log.Expect("push {%s}", tmp);
+        theEmitter->emitIns_R_I(INS_sub, EA_PTRSIZE, regs.count, STACK_ALIGN, INS_FLAGS_SET);
+        log.Expect("subs %s, %s, #8", cnt, cnt);
+
+        // Otherwise SP moves down a page at a time, touching each page.
+        theEmitter->emitIns_R_R_R(INS_sub, EA_PTRSIZE, regs.count, REG_SPBASE, regs.count, INS_FLAGS_SET);
+        log.Expect("subs %s, sp, %s", cnt, cnt);
+        theEmitter->emitIns_R_R_I(INS_sub, EA_PTRSIZE, regs.temp, REG_SPBASE, 0x1000);
+        log.Expect("sub %s, sp, #4096", tmp);
+        theEmitter->emitIns_R_R(INS_cmp, EA_PTRSIZE, regs.temp, regs.count);
+        log.Expect("cmp %s, %s", tmp, cnt);
+        theEmitter->emitIns_Mov(INS_mov, EA_PTRSIZE, REG_SPBASE, regs.temp, /* canSkip */ false);
+        log.Expect("mov sp, %s", tmp);
+
+        // The outgoing argument space moves below the allocation, which starts above it.
+        genStackPointerAdjustment(8, regs.temp);
+        log.Expect("add sp, sp, #8");
+        genStackPointerAdjustment(0x1234, regs.temp);
+        unsigned first = log.Emitted(3);
+        log.Record(first, "mov %s, #564", tmp);
+        log.Record(first + 1, "orr %s, %s, #4096", tmp, tmp);
+        log.Record(first + 2, "add sp, sp, %s", tmp);
+        genInstrWithConstant(INS_add, EA_PTRSIZE, regs.count, REG_SPBASE, 8, INS_FLAGS_DONT_CARE, regs.temp);
+        log.Expect("add %s, sp, #8", cnt);
+        inst_Mov(TYP_I_IMPL, regs.count, REG_SPBASE, /* canSkip */ false);
+        log.Expect("mov %s, sp", cnt);
+    }
 }
 
 //------------------------------------------------------------------------
