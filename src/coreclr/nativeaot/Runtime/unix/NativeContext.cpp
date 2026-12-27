@@ -152,6 +152,11 @@ void RedirectNativeContext(void* context, const PAL_LIMITED_CONTEXT* palContext,
 #define ASSIGN_REG(regNative, regPal) MCREG_##regNative(MCONTEXT_FROM_NATIVE(nativeContext)) = palContext->regPal;
     ASSIGN_CONTROL_REGS
 #undef ASSIGN_REG
+#ifdef TARGET_ARMV6
+    // The context is redirected to the runtime's A32 assembly helpers: clear CPSR.T (bit 5)
+    // and the IT state (bits 26:25 and 15:10), which must be zero in ARM state.
+    MCREG_Cpsr(nativeContext->uc_mcontext) &= ~0x0600FC20u;
+#endif
     ASSIGN_TWO_ARGUMENT_REGS(arg0Reg, arg1Reg);
 }
 
