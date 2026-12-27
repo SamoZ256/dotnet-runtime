@@ -245,9 +245,8 @@ sets the `CORJIT_FLAG_A32` that the ARMv6 JIT requires and the ARMv7 JIT rejects
 `clrjit_unix_armv6_<host>` from its own directory without `--jitpath`. For that target, ILC
 reports every method the JIT fails as error IL1005 with the reason, the Checked JIT's first
 assertion or the Release JIT's result, goes on with the other methods, and then exits with 1
-without writing an object. That ILC still writes Thumb symbols, mapping symbols and relocations
-until M3 (the compiler rows of `m1/thumb-coupled.tsv`), so the checks below take the code bytes
-from the JIT.
+without writing an object. The checks below take the code bytes from the JIT; the objects ILC
+writes for that target are checked by `m3.sh ilc-objects` (M3).
 
 `m2/m2.sh STEP...` runs the M2 steps (`m2/m2.sh --list`) like `m1.sh` and records them in
 `/work/logs/m2/results.jsonl`. A full run:
@@ -375,7 +374,7 @@ conformance rows expect.
 `/work/logs/m3/results.jsonl`. So far:
 
 ```bash
-/kit/m3/m3.sh sysroot-armv6 sysroot-armv7 toolchain-versions linker-conformance stub-encodings manifest
+/kit/m3/m3.sh sysroot-armv6 sysroot-armv7 toolchain-versions linker-conformance stub-encodings ilc-objects manifest
 ```
 
 - `sysroot-armv6` and `sysroot-armv7` are the sysroot steps of the other runners
@@ -405,6 +404,8 @@ conformance rows expect.
   but does not define, as an app's object defines them (its undefined functions go through ILC's
   thunks, its undefined data does not); and the object writer must refuse an absolute and a Thumb
   relocation in code, naming the node. Results go to `/work/m3/stubs`.
+- `ilc-objects` gates the objects ILC wrote for the corpus methods in the last `m2.sh
+  methods-armv6` run with `--relocations armv6 --require-vfp-args`.
 - `manifest` adds the linkers and the SHA-256 of the facts to the manifest of the run.
 
 | Row | Kind | Checks |

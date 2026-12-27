@@ -11,6 +11,7 @@ source "$(dirname "$0")/../scripts/common.sh"
 source "$KIT/scripts/steps.sh"
 source "$KIT/scripts/sysroot-steps.sh"
 source "$KIT/m3/paths.sh"
+source "$KIT/m2/paths.sh"
 M3_LOGS="$LOGS/m3"
 mkdir -p "$M3" "$M3_LOGS"
 
@@ -37,6 +38,16 @@ step_toolchain_versions() {
 step_linker_conformance() { "$KIT/m3/linker/run.sh"; }
 
 step_stub_encodings() { "$KIT/m3/stubs/run.sh"; }
+
+# The objects that ILC wrote for the corpus methods that m2.sh methods-armv6 compiled: A32 code
+# under $a and $d mapping symbols, only the relocations of ARMv6 code, ARM1176 build attributes.
+step_ilc_objects() {
+  local objects
+  mapfile -t objects < <(find "$M2/methods/armv6/rows" -name checked.o 2>/dev/null | sort)
+  [[ ${#objects[@]} -gt 0 ]] || die "No ILC objects under $M2/methods/armv6; run m2.sh methods-armv6"
+  echo "${#objects[@]} objects"
+  python3 -I "$KIT/scripts/armv6-isa-check.py" --quiet --relocations armv6 --require-vfp-args "${objects[@]}"
+}
 
 step_manifest() {
   local linker
