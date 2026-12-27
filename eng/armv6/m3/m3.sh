@@ -15,6 +15,13 @@ source "$KIT/m2/paths.sh"
 M3_LOGS="$LOGS/m3"
 mkdir -p "$M3" "$M3_LOGS"
 
+# The cross JITs and the armv6 runtime packs, as m2.sh and m1.sh build them, into the repository's
+# artifacts/bin, where JIT_BIN and ARMV6_BIN point by default. The runtime packs need the armv6 sysroot.
+step_build_armv6_jit_release() { CONFIG=Release "$KIT/scripts/build-runtime.sh" armv6-jit; }
+step_build_armv6_jit_checked() { CONFIG=Checked "$KIT/scripts/build-runtime.sh" armv6-jit; }
+step_build_armv6_release() { CONFIG=Release "$KIT/scripts/build-runtime.sh" armv6; }
+step_build_armv6_checked() { CONFIG=Checked "$KIT/scripts/build-runtime.sh" armv6; }
+
 # The tools that linker-conformance qualifies, at the versions it qualified: the linkers
 # that armv6-cc runs, the assembler of the fixtures and QEMU.
 step_toolchain_versions() {
@@ -39,12 +46,17 @@ step_linker_conformance() { "$KIT/m3/linker/run.sh"; }
 
 step_stub_encodings() { "$KIT/m3/stubs/run.sh"; }
 
-# The objects that ILC wrote for the corpus methods that m2.sh methods-armv6 compiled: A32 code
+# The corpus compiled as m2.sh methods-armv6 compiles it, for the objects that ilc-objects checks.
+step_methods_armv6() {
+  "$KIT/m2/methods.sh" --no-build --mode armv6 --jit "$(cross_jit armv6 Checked)" --release-jit "$(cross_jit armv6 Release)"
+}
+
+# The objects that ILC wrote for the corpus methods that methods-armv6 compiled: A32 code
 # under $a and $d mapping symbols, only the relocations of ARMv6 code, ARM1176 build attributes.
 step_ilc_objects() {
   local objects
   mapfile -t objects < <(find "$M2/methods/armv6/rows" -name checked.o 2>/dev/null | sort)
-  [[ ${#objects[@]} -gt 0 ]] || die "No ILC objects under $M2/methods/armv6; run m2.sh methods-armv6"
+  [[ ${#objects[@]} -gt 0 ]] || die "No ILC objects under $M2/methods/armv6; run methods-armv6"
   echo "${#objects[@]} objects"
   python3 -I "$KIT/scripts/armv6-isa-check.py" --quiet --relocations armv6 --require-vfp-args "${objects[@]}"
 }
@@ -108,6 +120,40 @@ step_corpus_runner_armv6() {
     done
   done
   return "$failed"
+}
+
+# aot-zero-diff.sh, as m2.sh runs it, with the IL of the linux-arm builds of the apps and of the
+# corpus runner's drivers (apps-armv7, corpus-runner-armv7) as further inputs.
+step_aot_zero_diff() {
+  local corpus=("$M2_CORPUS"/*.dll) inputs=() app builds
+  [[ -f "${corpus[0]}" ]] || die "No corpus in $M2_CORPUS; run the corpus step first"
+  for app in "${M3_APP_NAMES[@]}" corpus-minopts corpus-fullopts; do
+    builds=("$M3_APPS/$app"/armv7-release-*/"$app.dll")
+    [[ -f "${builds[0]}" ]] || die "No linux-arm build of $app in $M3_APPS; run apps-armv7 and corpus-runner-armv7"
+    inputs+=("${builds[0]}")
+  done
+  "$KIT/scripts/aot-zero-diff.sh" --control "${inputs[@]}"
+}
+
+# The objects and the gate and shipping executables of every ARMv6 app build, and their manifest
+# (zero-diff.py), in $M3/compare, for comparing the runs of the two build hosts (m3/report.sh).
+step_collect() {
+  local compare="$M3/compare" dir app variant file count=0
+  rm -rf -- "$compare"
+  for dir in "$M3_APPS"/*/armv6-*/; do
+    dir="${dir%/}"
+    app="$(basename "$(dirname "$dir")")"
+    variant="$(basename "$dir")"
+    for file in "$app.o" "gate/$app" "$app"; do
+      [[ -f "$dir/$file" ]] || continue
+      mkdir -p "$(dirname "$compare/outputs/$app/$variant/$file")"
+      ln "$dir/$file" "$compare/outputs/$app/$variant/$file"
+      count=$(( count + 1 ))
+    done
+  done
+  [[ "$count" -gt 0 ]] || die "No ARMv6 app builds in $M3_APPS; run apps-armv6, app-stand-in or corpus-runner-armv6"
+  python3 -I "$KIT/scripts/zero-diff.py" manifest "$compare/outputs" > "$compare/outputs.json"
+  echo "$count files of $(find "$compare/outputs" -mindepth 2 -maxdepth 2 -type d | wc -l) ARMv6 app builds"
 }
 
 step_manifest() {
