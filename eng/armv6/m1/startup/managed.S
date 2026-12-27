@@ -10,9 +10,12 @@
 //
 // RhpThrowHwEx calls RhThrowHwEx for a hardware fault in managed code. Here it exits with
 // 77 + the exception code, which is 0 (STATUS_NATIVEAOT_NULL_REFERENCE) for a NULL read.
-// The other managed functions the runtime references are never called.
+// The other managed functions the runtime references are never called. Without a variant it is
+// A32 code for the hard-float convention, like the ILC output of an ARMv6 app, which m3/app.sh
+// --object links in its place.
 .syntax unified
 .arm
+.eabi_attribute Tag_ABI_VFP_args, 1
 
 .macro never_called name
     .global \name
@@ -54,6 +57,7 @@ RhThrowHwEx:
     mov r7, #248        // exit_group
     svc #0
 
+#if defined(FAULT_THUMB) || defined(THUMB_CLASSLIB)
 .thumb
     .thumb_func
     .type fault_thumb, %function
@@ -70,6 +74,7 @@ GetRuntimeException:
 #endif
 .p2align 2
 .arm
+#endif
 #ifndef THUMB_CLASSLIB
 never_called GetRuntimeException
 #endif
@@ -87,7 +92,9 @@ never_called RhpResolveInterfaceMethod
 never_called RhRethrow
 never_called RhThrowEx
 
-.section __unbox, "ax", %progbits
+// Retained: nothing references the section here, unlike the unboxing stubs of ILC output, and the
+// start and stop symbols that main() uses do not keep it under --gc-sections.
+.section __unbox, "axR", %progbits
 .p2align 2
     udf #0
 
@@ -103,6 +110,9 @@ g_compilerEmbeddedSettingsBlob:
     .word 0
     .global g_compilerEmbeddedKnobsBlob
 g_compilerEmbeddedKnobsBlob:
+    .word 0
+    .global DotNetManagedContractDescriptor
+DotNetManagedContractDescriptor:
     .word 0
 
 .section .note.GNU-stack, "", %progbits

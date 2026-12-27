@@ -39,6 +39,24 @@
       "reference": "eng/armv6/m1/m1.sh step_link_closure"
     },
     {
+      "file": "*/m3/apps/*/gate/*",
+      "function": "_ZN9libunwind13Registers_arm9saveVFPv3EPv",
+      "kind": "undecodable",
+      "words": ["ecc00b20"],
+      "count": 1,
+      "justification": "The libRuntime saveVFPv3 above, linked into the apps that m3/app.sh builds.",
+      "reference": "eng/armv6/m3/app.sh"
+    },
+    {
+      "file": "*/m3/apps/*/gate/*",
+      "function": "_ZN9libunwind13Registers_arm12restoreVFPv3EPv",
+      "kind": "undecodable",
+      "words": ["ecd00b20"],
+      "count": 1,
+      "justification": "The libRuntime restoreVFPv3 above, linked into the apps that m3/app.sh builds.",
+      "reference": "eng/armv6/m3/app.sh"
+    },
+    {
       "file": "*libgcc_eh.a",
       "member": "libunwind.o",
       "function": "__gnu_Unwind_Save_VFP_D_16_to_31",
