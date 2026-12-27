@@ -51,25 +51,31 @@ step_ilc_objects() {
 
 M3_APP_NAMES=(ret42 features)
 
-# Runs app.sh for each app with each JIT configuration, at MinOpts and with -O, for TARGET.
+# Runs app.sh for each app with each JIT configuration, at MinOpts and with -O, for TARGET with each
+# RUNTIME configuration.
 build_apps() {
-  local target="$1" app config level optimize failed=0
+  local target="$1" app config level runtime optimize failed=0
+  shift
   for app in "${M3_APP_NAMES[@]}"; do
-    for config in Release Checked; do
-      for level in minopts fullopts; do
-        optimize=()
-        [[ "$level" == minopts ]] || optimize=(-O)
-        echo "== $app $target $config $level"
-        "$KIT/m3/app.sh" --target "$target" --jit "$config" "${optimize[@]}" "$app" | grep -v '^thunk ' || failed=1
+    for runtime in "$@"; do
+      for config in Release Checked; do
+        for level in minopts fullopts; do
+          optimize=()
+          [[ "$level" == minopts ]] || optimize=(-O)
+          echo "== $app $target $config $level, $runtime runtime"
+          "$KIT/m3/app.sh" --target "$target" --jit "$config" --runtime "$runtime" "${optimize[@]}" "$app" |
+            grep -v '^thunk ' || failed=1
+        done
       done
     done
   done
   return "$failed"
 }
 
-# The apps for linux-arm, the control of every stage after ILC, and for ARMv6.
-step_apps_armv7() { build_apps armv7; }
-step_apps_armv6() { build_apps armv6; }
+# The apps for linux-arm, the control of every stage after ILC, and for ARMv6, also with the Checked
+# runtime.
+step_apps_armv7() { build_apps armv7 Release; }
+step_apps_armv6() { build_apps armv6 Release Checked; }
 
 # The armv6 runtime packs linked, checked and run with the stand-in for ILC output of m1/startup,
 # which returns 42 as ret42 does.
@@ -87,11 +93,22 @@ step_app_stand_in() {
 step_app_negatives() { "$KIT/m3/negatives/run.sh" ret42; }
 
 step_census_armv7() { "$KIT/m3/census.sh" --target armv7 --single-all --expect-none "${M3_APP_NAMES[@]}"; }
-step_census_armv6() { "$KIT/m3/census.sh" --target armv6 "${M3_APP_NAMES[@]}"; }
+step_census_armv6() { "$KIT/m3/census.sh" --target armv6 --expect-none "${M3_APP_NAMES[@]}"; }
 
 step_corpus() { "$KIT/m2/corpus/build.sh"; }
 step_corpus_runner_armv7() { "$KIT/m3/corpus-runner/run.sh" --target armv7; }
-step_corpus_runner_armv6() { "$KIT/m3/corpus-runner/run.sh" --target armv6; }
+# Also with the Checked JIT: the Release JIT compiles a method at MinOpts when its optimized compile
+# fails, which only the Checked JIT reports.
+step_corpus_runner_armv6() {
+  local config rows failed=0
+  for config in Release Checked; do
+    for rows in manifest all; do
+      echo "== $config JIT, $rows rows"
+      "$KIT/m3/corpus-runner/run.sh" --target armv6 --jit "$config" --rows "$rows" || failed=1
+    done
+  done
+  return "$failed"
+}
 
 step_manifest() {
   local linker

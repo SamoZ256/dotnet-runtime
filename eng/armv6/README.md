@@ -448,8 +448,8 @@ repository's.
 
 - `corpus` builds the M2 corpus and oracle (`m2/corpus/build.sh`).
 - `apps-armv7` and `apps-armv6` build and run the apps in `m3/apps` with `m3/app.sh` for linux-arm
-  and for ARMv6, with the Release and the Checked JIT, at MinOpts and with `-O`. The linux-arm
-  builds are the control of every stage after ILC.
+  and for ARMv6, with the Release and the Checked JIT, at MinOpts and with `-O`, for ARMv6 with the
+  Release and the Checked runtime. The linux-arm builds are the control of every stage after ILC.
 - `app-stand-in` links, checks and runs the armv6 runtime packs, Release and Checked, with the
   stand-in for ILC output in `m1/startup` in place of the code of `ret42`, whose exit status it
   returns.
@@ -461,9 +461,11 @@ repository's.
   `elfcheck.py` rejects a thunk to `RhpInterfaceDispatch` and accepts one to another function, and
   it rejects a thunk of ILC for data (`m3/negatives/data-thunk.S`) and accepts one for a function.
 - `census-armv7` and `census-armv6` (`m3/census.sh`) list the methods of the closures of the apps
-  that the Checked JIT fails to compile, by reason. The linux-arm census must find none.
+  that the Checked JIT fails to compile, by reason. Neither census may find any.
 - `corpus-runner-armv7` and `corpus-runner-armv6` (`m3/corpus-runner/run.sh`) run the M2 corpus as
-  an app and compare its results with the oracle's.
+  an app and compare its results with the oracle's. `corpus-runner-armv6` runs it with the Release
+  and the Checked JIT, each with the manifest's rows and with all rows: when an optimized compile
+  fails, the Release JIT compiles the method again at MinOpts, and only the Checked JIT reports it.
 
 `m3/app.sh [--target armv6|armv7] [--jit Release|Checked] [--runtime Release|Checked] [-O] APP`
 builds an app with NativeAOT without the SDK and runs it. `APP` is a directory with C# sources,
@@ -475,8 +477,7 @@ builds an app with NativeAOT without the SDK and runs it. `APP` is a directory w
   (`linux_arm_ilc_options` in `scripts/common.sh`) with InvariantGlobalization, since the apps do
   without ICU, `--targetarch:armv6` and the ARMv6 JIT, or `--targetarch:arm` and the ARMv7 JIT,
   `--directpinvoke:libc` and a map. The methods the JIT
-  fails are listed by reason (`failed-methods.tsv`); the ARMv6 path stops here until the ARMv6 JIT
-  compiles the whole closure.
+  fails are listed by reason (`failed-methods.tsv`).
 - `object` (armv6) gates the object with `--relocations armv6 --require-vfp-args`.
 - `link` links the object twice as `Microsoft.NETCore.Native.Unix.targets` links an app with lld,
   plus `-z text`, by `armv6-cc` against the armv6 runtime pack or by clang for
