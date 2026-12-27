@@ -3,8 +3,9 @@
 #
 # path<TAB>count<TAB>extended regular expression<TAB>why it matters for A32
 #
-# Runtime code. It compiles to valid A32 for armv6 and cannot run before the JIT and ILC
-# emit A32 (M2-M4), so M1 leaves it unchanged.
+# Runtime code. linux-arm builds all of it; armv6 builds the ARMv6 code below in its place,
+# apart from the thunks (M7) and the code that also works for A32: the funclet calls, the
+# Thumb-bit asserts and the r7 frame pointer of the helpers.
 src/coreclr/nativeaot/Runtime/CommonMacros.h	1	define THUMB_CODE 1	code pointers carry the Thumb bit on TARGET_ARM
 src/coreclr/nativeaot/Runtime/CommonMacros.inl	2	THUMB_CODE	PCODEToPINSTR/PINSTRToPCODE clear and set the Thumb bit
 src/coreclr/nativeaot/Runtime/RuntimeInstance.cpp	1	startAddress \+ 1; // Set the Thumb bit	method start addresses get the Thumb bit
@@ -13,10 +14,21 @@ src/coreclr/nativeaot/Runtime/unix/UnixNativeCodeManager.cpp	11	defined\(TARGET_
 src/coreclr/nativeaot/Runtime/ThunksMapping.cpp	2	0xc000f8df|0xf000f8df	interop thunks are generated as Thumb-2 ldr.w
 src/coreclr/nativeaot/System.Private.CoreLib/src/System/Runtime/ThunkPool.cs	5	ThumbBit	managed thunk pool sets and clears the Thumb bit
 src/coreclr/nativeaot/Runtime/arm/DispatchResolve.S	1	orr[[:space:]]+r12, r0, #1	interface dispatch sets the Thumb bit on the resolved target
-src/coreclr/runtime/arm/EHHelpers.S	2	^[[:space:]]+blx[[:space:]]+r[0-9]+	funclet calls rely on the Thumb bit of handler addresses
+src/coreclr/runtime/arm/EHHelpers.S	2	^[[:space:]]+blx[[:space:]]+r[0-9]+	funclet calls take the instruction set from bit 0 of handler addresses, which PINSTRToPCODE sets on Thumb-2 only
 src/coreclr/nativeaot/Runtime/StackFrameIterator.cpp	1	\(\(PTR_uint8_t\)controlPC\) - 2\)	return addresses are moved back by a 16-bit Thumb instruction
 src/coreclr/nativeaot/Runtime/unix/NativeContext.cpp	3	ASSIGN_CONTROL_REGS$	redirecting a signal context sets PC but not CPSR.T
 src/coreclr/runtime/arm/AsmMacros_Unix.inc	3	r7	helpers use r7 as the frame pointer like Thumb code; A32 code uses r11
+#
+# The ARMv6 runtime code that replaces it (M3). A count that drops means that a rebase lost
+# an ARMv6 change, and armv6 would build the Thumb-2 code again.
+src/coreclr/nativeaot/Runtime/CommonMacros.h	1	TARGET_ARMV6	THUMB_CODE is not defined on armv6, so code that uses it does not compile
+src/coreclr/nativeaot/Runtime/CommonMacros.inl	2	TARGET_ARMV6	PCODEToPINSTR and PINSTRToPCODE leave code addresses unchanged
+src/coreclr/nativeaot/Runtime/RuntimeInstance.cpp	1	TARGET_ARMV6	method start addresses have no Thumb bit
+src/coreclr/nativeaot/Runtime/MiscHelpers.cpp	3	TARGET_ARMV6	RhGetCodeTarget decodes the A32 stubs instead of the Thumb-2 ones
+src/coreclr/nativeaot/Runtime/unix/UnixNativeCodeManager.cpp	5	TARGET_ARMV6	the prolog/epilog matchers refuse instead of decoding Thumb-2, so there is no hijack; RhRegisterOSModule fails fast on Thumb code addresses
+src/coreclr/nativeaot/Runtime/arm/DispatchResolve.S	1	mov[[:space:]]+r12, r0$	interface dispatch passes the resolved A32 target through unchanged
+src/coreclr/nativeaot/Runtime/StackFrameIterator.cpp	1	TARGET_ARMV6	return addresses are moved back by a 32-bit A32 instruction
+src/coreclr/nativeaot/Runtime/unix/NativeContext.cpp	1	TARGET_ARMV6	redirecting a signal context clears CPSR.T and the IT bits
 #
 # Compiler code left to M3. ILC loads the ARMv6 JIT with --jitpath but still writes Thumb
 # symbols, mapping symbols, relocations and stubs; the JIT records Thumb relocations, which

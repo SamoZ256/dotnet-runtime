@@ -173,7 +173,8 @@ Nothing else can be built for armv6 yet: the JIT and ILC do not emit A32 code.
   apart from the ones listed in `m1/defines-*.expected`.
 - `thumb-coupled-inventory` counts the code that still assumes Thumb-2 managed code
   (`m1/thumb-coupled.tsv`): runtime code, which can only change together with the JIT and
-  ILC, and the ILC and JIT code that M3 changes to emit A32.
+  ILC, the ARMv6 runtime code that replaces it, and the ILC and JIT code that M3 changes to
+  emit A32.
 
 `scripts/helpers-harness.sh armv6|armv7 ARCHIVE ASMOFFSETS` links the assembly helpers of a
 `libRuntime` archive (write barriers, allocation, PInvoke, GC poll, stack probe, interface
