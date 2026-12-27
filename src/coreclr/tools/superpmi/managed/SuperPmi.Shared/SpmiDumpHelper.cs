@@ -247,6 +247,7 @@ public static class SpmiDumpHelper
         ("PGO_INSTR_IF_LOOPS", 19),
         ("PGO_OPT", 20),
         ("FRAMED", 21),
+        ("A32", 22),                  // arm32 only
         ("USE_PINVOKE_HELPERS", 23),
         ("REVERSE_PINVOKE", 24),
         ("TRACK_TRANSITIONS", 25),
@@ -332,7 +333,7 @@ public static class DumpStrings
         _ => "UNKNOWN",
     };
 
-    // Only these leading CorInfoReloc values have names in the dumps.
+    // Only these leading CorInfoReloc values, and the A32 branch after the Wasm ones, have names in the dumps.
     private static readonly string[] s_relocationTypes =
     [
         "NONE", "DIRECT", "RELATIVE32", "ARM64_BRANCH26", "ARM64_PAGEBASE_REL21", "ARM64_PAGEOFFSET_12A", "ARM64_PAGEOFFSET_12L",
@@ -343,7 +344,9 @@ public static class DumpStrings
     ];
 
     public static string relocationTypeToString(uint relocType)
-        => relocType < s_relocationTypes.Length ? s_relocationTypes[relocType] : "UNKNOWN";
+        => relocType < s_relocationTypes.Length ? s_relocationTypes[relocType]
+            : relocType == (uint)CorInfoReloc.ARM32_A32_BRANCH24 ? nameof(CorInfoReloc.ARM32_A32_BRANCH24)
+            : "UNKNOWN";
 
     public const uint CORINFO_EH_CLAUSE_NONE = 0;
     public const uint CORINFO_EH_CLAUSE_FILTER = 1;

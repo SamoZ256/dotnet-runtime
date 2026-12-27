@@ -51,7 +51,7 @@ public:
         CORJIT_FLAG_PGO_INSTR_IF_LOOPS      = 19, // JIT must instrument current method if it has loops
         CORJIT_FLAG_PGO_OPT                 = 20, // Optimize method based on profile information
         CORJIT_FLAG_FRAMED                  = 21, // All methods have an EBP frame
-        // UNUSED                           = 22,
+        // 22 is CORJIT_FLAG_A32 on ARM
         CORJIT_FLAG_USE_PINVOKE_HELPERS     = 23, // The JIT should use the PINVOKE_{BEGIN,END} helpers instead of emitting inline transitions
         CORJIT_FLAG_REVERSE_PINVOKE         = 24, // The JIT should insert REVERSE_PINVOKE_{ENTER,EXIT} helpers into method prolog/epilog
         CORJIT_FLAG_TRACK_TRANSITIONS       = 25, // The JIT should insert the helper variants that track transitions.
@@ -60,6 +60,7 @@ public:
         CORJIT_FLAG_NO_INLINING             = 28, // JIT should not inline any called method into this method
 
 #if defined(TARGET_ARM)
+        CORJIT_FLAG_A32                     = 22, // Generate A32 code for ARMv6 instead of Thumb-2
         CORJIT_FLAG_RELATIVE_CODE_RELOCS    = 29, // JIT should generate PC-relative address computations instead of EE relocation records
         CORJIT_FLAG_SOFTFP_ABI              = 30, // Enable armel calling convention
 #endif

@@ -5041,6 +5041,9 @@ namespace Internal.JitInterface
             if (targetArchitecture == TargetArchitecture.ARM && !_compilation.TypeSystemContext.Target.IsWindows)
                 flags.Set(CorJitFlag.CORJIT_FLAG_RELATIVE_CODE_RELOCS);
 
+            if (_compilation.TypeSystemContext.Target.IsArmV6)
+                flags.Set(CorJitFlag.CORJIT_FLAG_A32);
+
             if (targetArchitecture == TargetArchitecture.RiscV64)
                 flags.Set(CorJitFlag.CORJIT_FLAG_FRAMED);
 

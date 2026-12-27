@@ -2930,6 +2930,18 @@ void Compiler::compInitOptions(JitFlags* jitFlags)
     assert(!jitFlags->IsSet(JitFlags::JIT_FLAG_SOFTFP_ABI));
 #endif // CONFIGURABLE_ARM_ABI
 
+#ifdef TARGET_ARMV6
+    if (!jitFlags->IsSet(JitFlags::JIT_FLAG_A32))
+    {
+        NO_WAY("The ARMv6 JIT needs an ARMv6 target");
+    }
+#elif defined(TARGET_ARM)
+    if (jitFlags->IsSet(JitFlags::JIT_FLAG_A32))
+    {
+        NO_WAY("The Thumb-2 JIT cannot generate code for an ARMv6 target");
+    }
+#endif
+
     opts.compScopeInfo = opts.compDbgInfo;
 
 #ifdef LATE_DISASM

@@ -39,6 +39,7 @@ public:
         JIT_FLAG_NO_INLINING             = 28, // JIT should not inline any called method into this method
 
 #if defined(TARGET_ARM)
+        JIT_FLAG_A32                     = 22, // Generate A32 code for ARMv6 instead of Thumb-2
         JIT_FLAG_RELATIVE_CODE_RELOCS    = 29, // JIT should generate PC-relative address computations instead of EE relocation records
         JIT_FLAG_SOFTFP_ABI              = 30, // Enable armel calling convention
 #endif
@@ -141,6 +142,7 @@ public:
         FLAGS_EQUAL(CORJIT_FLAGS::CORJIT_FLAG_NO_INLINING, JIT_FLAG_NO_INLINING);
 
 #if defined(TARGET_ARM)
+        FLAGS_EQUAL(CORJIT_FLAGS::CORJIT_FLAG_A32, JIT_FLAG_A32);
         FLAGS_EQUAL(CORJIT_FLAGS::CORJIT_FLAG_RELATIVE_CODE_RELOCS, JIT_FLAG_RELATIVE_CODE_RELOCS);
         FLAGS_EQUAL(CORJIT_FLAGS::CORJIT_FLAG_SOFTFP_ABI, JIT_FLAG_SOFTFP_ABI);
 #endif // TARGET_ARM

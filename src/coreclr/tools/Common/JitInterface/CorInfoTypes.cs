@@ -532,6 +532,9 @@ namespace Internal.JitInterface
         WASM_METHOD_FRAME_IDENTITY_SLEB, // Wasm: the current method's runtime-specific shadow-frame identity, encoded as a 5-byte varint32.
         WASM_DEFERRED_CALL, // Wasm: metadata for a deferred direct call; the target is its exact signature handle and the location is its first immediate byte. Does not write bytes.
         WASM_METHOD_RELATIVE_VIRTUAL_IP_I64, // Wasm: the current method's virtual IP relative to the image virtual IP base, stored as an 8-byte uint64.
+
+        // Arm32 relocs for A32 code (ARMv6)
+        ARM32_A32_BRANCH24,                    // A32: B, BL, BLX (imm24 is the target - (location + 8), shifted right by 2)
     }
 
     public enum CorInfoGCType
@@ -1559,6 +1562,7 @@ namespace Internal.JitInterface
         CORJIT_FLAG_NO_INLINING             = 28, // JIT should not inline any called method into this method
 
         // ARM only
+        CORJIT_FLAG_A32                     = 22, // Generate A32 code for ARMv6 instead of Thumb-2
         CORJIT_FLAG_RELATIVE_CODE_RELOCS    = 29, // JIT should generate PC-relative address computations instead of EE relocation records
         CORJIT_FLAG_SOFTFP_ABI              = 30, // Enable armel calling convention
 
