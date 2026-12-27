@@ -374,7 +374,9 @@ conformance rows expect.
 `/work/logs/m3/results.jsonl`. So far:
 
 ```bash
-/kit/m3/m3.sh sysroot-armv6 sysroot-armv7 toolchain-versions linker-conformance stub-encodings ilc-objects manifest
+/kit/m3/m3.sh sysroot-armv6 sysroot-armv7 toolchain-versions linker-conformance stub-encodings \
+  corpus apps-armv7 app-negatives app-stand-in census-armv7 corpus-runner-armv7 \
+  apps-armv6 census-armv6 corpus-runner-armv6 ilc-objects manifest
 ```
 
 - `sysroot-armv6` and `sysroot-armv7` are the sysroot steps of the other runners
@@ -422,3 +424,96 @@ conformance rows expect.
 
 The ISA gate's own fixtures, including those of the alignment, relocation and VFP argument
 checks, run in the `isa-selftest` step of `m1.sh`.
+
+The app steps build NativeAOT apps without the SDK. They take the linux-arm ILC, NativeAOT SDK,
+framework, runtime and native libraries from `LINUX_ARM_BIN` (see M2), the cross JITs
+(`build-runtime.sh armv6-jit`) from the `artifacts/bin` that `JIT_BIN` names and the armv6 runtime
+pack (`build-runtime.sh armv6`) from the one that `ARMV6_BIN` names; both default to the
+repository's.
+
+- `corpus` builds the M2 corpus and oracle (`m2/corpus/build.sh`).
+- `apps-armv7` and `apps-armv6` build and run the apps in `m3/apps` with `m3/app.sh` for linux-arm
+  and for ARMv6, with the Release and the Checked JIT, at MinOpts and with `-O`. The linux-arm
+  builds are the control of every stage after ILC.
+- `app-stand-in` links, checks and runs the armv6 runtime packs, Release and Checked, with the
+  stand-in for ILC output in `m1/startup` in place of the code of `ret42`, whose exit status it
+  returns.
+- `app-negatives` (`m3/negatives/run.sh`) runs the negative controls, which take the linux-arm build
+  of `ret42`: the ISA gate rejects its executable and its object (whose `.ARM.attributes` section
+  ILC writes malformed for linux-arm, so a copy without it shows the Thumb code and relocations),
+  lld does not link the object against the armv6 runtime pack (R_ARM_THM_JUMP24 to A32 code), ILC
+  writes no object when the ARMv6 JIT is used without `CORJIT_FLAG_A32` or the ARMv7 JIT with it,
+  and `elfcheck.py` rejects a thunk to `RhpInterfaceDispatch` and accepts one to another function.
+- `census-armv7` and `census-armv6` (`m3/census.sh`) list the methods of the closures of the apps
+  that the Checked JIT fails to compile, by reason. The linux-arm census must find none.
+- `corpus-runner-armv7` and `corpus-runner-armv6` (`m3/corpus-runner/run.sh`) run the M2 corpus as
+  an app and compare its results with the oracle's.
+
+`m3/app.sh [--target armv6|armv7] [--jit Release|Checked] [--runtime Release|Checked] [-O] APP`
+builds an app with NativeAOT without the SDK and runs it. `APP` is a directory with C# sources,
+`expected-exit` and `expected-stdout`, or the name of one in `m3/apps`. The stages, each a line of
+`summary.txt` in the output directory (`/work/m3/apps/APP/TARGET-JIT-LEVEL`):
+
+- `csc` compiles the app against the NativeAOT SDK's CoreLib and the framework.
+- `ilc` compiles it with the ILC options of a Release PublishAot for linux-arm
+  (`linux_arm_ilc_options` in `scripts/common.sh`) with InvariantGlobalization, since the apps do
+  without ICU, `--targetarch:armv6` and the ARMv6 JIT, or `--targetarch:arm` and the ARMv7 JIT,
+  `--directpinvoke:libc` and a map. The methods the JIT
+  fails are listed by reason (`failed-methods.tsv`); the ARMv6 path stops here until the ARMv6 JIT
+  compiles the whole closure.
+- `object` (armv6) gates the object with `--relocations armv6 --require-vfp-args`.
+- `link` links the object twice as `Microsoft.NETCore.Native.Unix.targets` links an app with lld,
+  plus `-z text`, by `armv6-cc` against the armv6 runtime pack or by clang for
+  `armv7-linux-gnueabihf` against the linux-arm runtime: `gate/APP` without and `APP` with
+  `--discard-all`, which drops the mapping symbols the gate needs. Both have the same name, which
+  lld writes into the version definitions.
+- `identical` requires the program headers and allocated sections of the two links to be identical
+  apart from the build ID (`m3/elfcheck.py compare`).
+- `executable` checks `gate/APP` with `m3/elfcheck.py check`: a PIE (DF_1_PIE, an interpreter) for
+  EABI5 hard-float without text relocations, an A32 entry point on armv6, dynamic relocations of the
+  kinds R_ARM_RELATIVE, GLOB_DAT, JUMP_SLOT, ABS32 and TLS only and none in an executable segment.
+  It prints every linker thunk with its target and fails on a thunk to a function that reads r12 on
+  entry (the interface dispatch stubs), since thunks overwrite r12, and on armv6 on any thunk but
+  lld's A32 ones. On armv6 the ISA gate then checks `gate/APP` with `isa-allowlist.json`.
+- `run` runs `APP` under `arm1176` or `cortex-a7` and compares its exit status and output.
+
+`--object OBJECT` takes the object instead of compiling the app, and `--no-object-gate` skips the
+gate of the object, for the negative controls.
+
+The apps:
+
+- `ret42` returns 42 from `Main`, so it runs only the startup and shutdown of the runtime and
+  CoreLib.
+- `features` prints one `PASS` or `FAIL` line per case through
+  `[DllImport("libc"), SuppressGCTransition] write` and exits with 0 only if all pass: static,
+  instance, recursive and many-argument calls, with long, float and double arguments and results,
+  structs and homogeneous float aggregates; virtual, interface and generic virtual calls; static,
+  instance and multicast delegates; function pointers; GC and non-GC statics, static constructors
+  with and without beforefieldinit, thread statics; string literals and ordinal string operations;
+  shared generic code; dense and sparse switches; try/finally and using on the normal path;
+  stackalloc of constant and variable size; Volatile and Interlocked; boxing, unboxing and value
+  type interface calls (unboxing stubs); long multiplication, division, shifts and conversions; a
+  P/Invoke with a GC transition (`strlen`, `getpid`). It throws no exception, starts no thread and
+  does not force a GC, which later milestones cover.
+
+`m3/census.sh [--target armv6|armv7] [--jit Release|Checked] [--single-all] [APP...]`
+takes each app's closure from a linux-arm compile with the ARMv7 JIT (the methods ILC compiles,
+`--verbose --parallelism:1`), at MinOpts and with `-O`. A whole-app compile with the target's JIT
+only reaches the methods that compiled code calls, since a failed method contributes no callees, so
+`m3/census.py` compiles every other method of the closure in ILC's single-method mode (all of them
+with `--single-all`). That mode selects a method by its type, name and generic arguments, so it
+covers neither overloads after the first nor methods that ILC generates, and each census prints the
+share of the closure it covered, the reasons for the rest and the failing methods by reason (the
+Checked JIT's `NYI_ARMV6` message); `--expect-none` fails if a method fails. Results are in
+`/work/m3/census/TARGET-JIT`.
+
+`m3/corpus-runner/run.sh [--target armv6|armv7] [--jit Release|Checked] [--rows manifest|all]` runs
+the M2 corpus as an app. `m3/corpus-runner/runner.py` takes the rows that the manifest says compile
+at a level, as `exec` does, so the set grows with the manifest. `--rows all` (the default for armv7)
+adds the `nyi` rows without parameters, such as the BringUp test entry points, unless their method
+throws; other `nyi` rows have no reviewed vectors. For each level it generates a driver that calls
+each row's method on the oracle's vectors and prints the results: through a function pointer, so
+that the method's own code runs, or through an UnsafeAccessor for a method that is not public or
+takes byrefs; the corpus assemblies get extern aliases, since BringUp files reuse type names. It
+builds the driver with `app.sh` (`-O` for the optimized level) and compares its output with the
+oracle's results as M2 does. Results are in `/work/m3/corpus-runner/TARGET-JIT-ROWS`.
