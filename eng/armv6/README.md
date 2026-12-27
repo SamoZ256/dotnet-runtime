@@ -339,18 +339,20 @@ each of them is dumped despite `ulimit -c 0`; set the pattern to `core` first, a
 `m2/methods.sh --mode armv6|armv7 --jit CHECKED_JIT [--release-jit RELEASE_JIT]` compiles
 every row at MinOpts and with `-O` through ILC's single-method mode and checks each method
 (`m2/methods.py`): the expected status, optimized code with `-O`, the same bytes in the ILC object
-apart from relocated words, relocations only at their places in ARMv6 code (R_ARM_REL32 at the
-literal word of an address load, R_ARM_CALL at an unconditional BL, R_ARM_JUMP24 at another
-branch) and none in ARMv7 code that is `ok`, a complete decode by llvm-mc that reassembles to the
+apart from relocated words and the words ILC resolves in place (an address in the method's own
+section, a branch to the method itself), relocations only at their places in ARMv6 code
+(R_ARM_REL32 at the literal word of an address load, R_ARM_CALL at an unconditional BL,
+R_ARM_JUMP24 at another branch), a complete decode by llvm-mc that reassembles to the
 same bytes, with the literal words as data, the ISA gate with `--relocations armv6` (armv6), the
 JIT's disassembly against the decoder's after normalizing the mnemonics, GC and CFI offsets on
 instruction boundaries, CFA adjustments that match the prolog, and the same bytes from the
-Release JIT. `m2/exec/run.sh --mode armv6|armv7` maps the code of every method that compiles
-as `ok` without relocations into the C harness in `m2/exec` (a method with relocations needs a
-link and is only reported), calls it through `shim.S` with the AAPCS-VFP convention on
-the oracle's vectors, and requires the oracle's results and preserved r4-r11, d8-d15, FPSCR
-control bits, sp and caller memory; a self-test first checks that the harness catches each of
-these faults. Results go to `/work/m2/methods/MODE` and `/work/m2/exec/MODE`.
+Release JIT. `m2/exec/run.sh --mode armv6|armv7` maps the code that the ILC object holds for every
+method that compiles as `ok` without relocations into the C harness in `m2/exec` (a method with
+relocations needs a link: it is only reported here, and the M3 corpus runner runs it), calls it
+through `shim.S` with the AAPCS-VFP convention on the oracle's vectors, and requires the oracle's
+results and preserved r4-r11, d8-d15, FPSCR control bits, sp and caller memory; a self-test first
+checks that the harness catches each of these faults. Results go to `/work/m2/methods/MODE` and
+`/work/m2/exec/MODE`.
 
 To add a corpus method, add it to `stress.py`, or add its file to `bringup.txt`, run the
 `corpus` step and append the rows that `manifest.py draft /work/m2/corpus/methods.jsonl

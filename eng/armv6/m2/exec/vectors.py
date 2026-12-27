@@ -2,9 +2,9 @@
 """Turns the oracle's vectors into the execution harness's job file, and checks the
 harness's output against the oracle's results. Run through run.sh.
 
-The harness maps the JIT's code as it is, so it only runs methods without relocations. A method
-with relocations (calls, addresses) needs a link: it is listed in FILE.needs-link and reported,
-but not run here.
+The harness maps the code of the method in its ILC object as it is, so it only runs methods without
+relocations. A method with relocations (calls, addresses) needs a link: it is listed in
+FILE.needs-link and reported, but not run here.
 
   vectors.py jobs --mode armv6|armv7 --manifest TSV --expected JSON --methods DIR --jobs FILE
   vectors.py compare --mode armv6|armv7 --manifest TSV --expected JSON --jobs FILE
@@ -155,7 +155,7 @@ def write_jobs(args):
         for row, opt in executable_methods(rows, expected):
             params, _ = manifest.parameters(row["signature"])
             r = compiled.get((row["id"], opt))
-            path = os.path.join(args.methods, "rows", safe_name(row["id"]), opt, "checked.hex")
+            path = os.path.join(args.methods, "rows", safe_name(row["id"]), opt, "object.hex")
             if not r or not r.get("compiled") or not os.path.exists(path):
                 continue
             if r.get("relocations"):

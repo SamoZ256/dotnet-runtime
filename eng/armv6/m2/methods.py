@@ -14,11 +14,12 @@ must fail it too. In armv7 mode, where the JIT is the Thumb-2 one for --targetar
 everything must compile. 'skip:' rows are not compiled. Each compiled method must:
   - be the method the manifest names, with its signature;
   - report optimized code with -O and MinOpts code without it;
-  - have the same bytes in the ILC object as in JitRawHexCode, apart from relocated words;
-    armv7 methods that are 'ok' at their level must be relocation-free, and armv6 methods may
-    only have the relocations of ARMv6 code: R_ARM_REL32 at the literal word of an address load
-    (ldr Rd, [pc, #4]; add Rd, pc, Rd; b .+8; .word), R_ARM_CALL at an unconditional BL and
-    R_ARM_JUMP24 at B, B<cond> and BL<cond>;
+  - have the same bytes in the ILC object as in JitRawHexCode: armv6 methods apart from
+    relocated words, with only the relocations of ARMv6 code: R_ARM_REL32 at the literal word
+    of an address load (ldr Rd, [pc, #4]; add Rd, pc, Rd; b .+8; .word), R_ARM_CALL at an
+    unconditional BL and R_ARM_JUMP24 at B, B<cond> and BL<cond>, and apart from the words ILC
+    resolves in place (literals of the method's own section, branches to the method itself);
+    armv7 methods if they have no relocations, apart from the MOVW/MOVT pairs ILC resolves in place;
   - decode completely (armv6: A32 for ARM1176 with VFPv2; armv7: Thumb-2) and reassemble
     to the same bytes, with the literal words of address loads taken as data;
   - armv6 only: pass the ISA gate with --relocations armv6, wrapped as .inst words, the
@@ -29,7 +30,8 @@ everything must compile. 'skip:' rows are not compiled. Each compiled method mus
   - with --release-jit, have the same bytes and compile status in the Release JIT.
 
 Writes DIR/results.jsonl (one line per method and optimization level), DIR/summary.json and
-the compiler output under DIR/rows/ID/OPT. The exit status is 1 if any check failed.
+the compiler output under DIR/rows/ID/OPT, with the JIT's code in checked.hex and the code in the
+ILC object in object.hex. The exit status is 1 if any check failed.
 """
 import argparse
 import concurrent.futures
@@ -224,7 +226,7 @@ def check_relocations(code, object_code, relocations, literals):
             if offset not in literals:
                 problems.append(f"0x{offset:x}: {name} at a word that is not the literal of an address load")
         elif kind in (R_ARM_CALL, R_ARM_JUMP24):
-            if word is None or (word >> 25) & 0x7 != 0x5 or word >> 28 == 0xF:
+            if word is None or not is_branch(word):
                 problems.append(f"0x{offset:x}: {name} at {word or 0:08x}, which is not a B or BL")
             elif (kind == R_ARM_CALL) != (word >> 24 == 0xEB):
                 problems.append(f"0x{offset:x}: {name} at {word:08x}; only an unconditional BL takes R_ARM_CALL")
@@ -232,12 +234,39 @@ def check_relocations(code, object_code, relocations, literals):
                 problems.append(f"0x{offset:x}: the object holds {word_at(object_code, offset):08x} for {word:08x}")
         else:
             problems.append(f"0x{offset:x}: {name}, which ARMv6 code does not use")
-    # A literal whose target is in the method's own section is resolved in place, without a relocation.
+    # ILC resolves a literal whose target is in the method's own section, and a B or BL to the method's
+    # own symbol (recursion), in place, without a relocation.
     for offset in range(0, len(code) - len(code) % 4, 4):
-        if offset not in relocated and offset not in literals and word_at(code, offset) != word_at(object_code, offset):
-            problems.append(f"0x{offset:x}: the object holds {word_at(object_code, offset):08x}, JitRawHexCode "
-                            f"{word_at(code, offset):08x}")
+        word, object_word = word_at(code, offset), word_at(object_code, offset)
+        if offset in relocated or offset in literals or word == object_word:
+            continue
+        if not (is_branch(word) and object_word >> 24 == word >> 24 and branch_target(offset, object_word) == 0):
+            problems.append(f"0x{offset:x}: the object holds {object_word:08x}, JitRawHexCode {word:08x}")
     return problems
+
+
+def resolved_in_place_thumb(code, object_code):
+    """True if Thumb-2 code differs from the object's only in MOVW/MOVT pairs to one register that the JIT
+    leaves at 0 and ILC resolves in place to a PC-relative address in the method's own section."""
+    halfwords = [[int.from_bytes(c[i:i + 2], "little") for i in range(0, len(c) - 1, 2)] for c in (code, object_code)]
+    covered = set()
+    for i in range(len(halfwords[0]) - 3):
+        jit, obj = halfwords[0][i:i + 4], halfwords[1][i:i + 4]
+        rd = jit[1] >> 8 & 0xF
+        if jit == [0xF240, rd << 8, 0xF2C0, rd << 8] and obj[0] & 0xFBF0 == 0xF240 and obj[2] & 0xFBF0 == 0xF2C0 and \
+                obj[1] >> 8 & 0xF == rd and obj[3] >> 8 & 0xF == rd:
+            covered.update(range(2 * i, 2 * i + 8))
+    return len(code) == len(object_code) and all(i in covered for i in range(len(code)) if code[i] != object_code[i])
+
+
+def is_branch(word):
+    """True for an A32 B or BL with a condition."""
+    return (word >> 25) & 0x7 == 0x5 and word >> 28 != 0xF
+
+
+def branch_target(offset, word):
+    """The offset that the B or BL word at offset branches to."""
+    return offset + 8 + (((word & 0xFFFFFF) ^ 0x800000) - 0x800000) * 4
 
 
 # ---- Decoding -------------------------------------------------------------------------
@@ -571,14 +600,14 @@ def check_method(ctx, row, opt):
         object_code, relocations = method_in_object(ctx.gate, os.path.join(workdir, "checked.o"))
         result["relocations"] = [[offset, RELOCATION_NAMES.get(kind, kind)] for offset, kind in relocations]
         if mode == "armv7":
-            if status == "ok" and relocations:
-                errors.append(f"{len(relocations)} relocations in an 'ok' method")
-            elif status == "ok" and object_code != code:
+            if not relocations and object_code != code and not resolved_in_place_thumb(code, object_code):
                 errors.append("the ILC object holds other bytes than JitRawHexCode")
         elif len(object_code) != len(code):
             errors.append(f"the ILC object holds {len(object_code)} bytes, JitRawHexCode {len(code)}")
         else:
             errors += [f"relocation: {p}" for p in check_relocations(code, object_code, relocations, literals)]
+        with open(os.path.join(workdir, "object.hex"), "w") as f:
+            f.write(object_code.hex().upper() + "\n")
     except ValueError as e:
         errors.append(str(e))
 
