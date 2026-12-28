@@ -155,6 +155,9 @@ into one table. Expected test counts are taken from upstream CI for the same com
 
 `scripts/build-runtime.sh armv6` builds the NativeAOT runtime and the framework native
 libraries (`clr.nativeaotruntime+libs.native`) for armv6 against the ARMv6 build sysroot.
+It configures them without `arc4random_buf`, which the sysroot's glibc 2.36 has and exports as
+`GLIBC_2.36` on ARM; minipal then uses `getrandom`, and nothing in the pack needs a glibc newer
+than 2.34 (see Running on a Raspberry Pi).
 Nothing else can be built for armv6 yet: the JIT and ILC do not emit A32 code.
 
 `m1/m1.sh STEP...` runs the M1 steps (`m1/m1.sh --list`) like `m0.sh` and records them in
@@ -162,7 +165,8 @@ Nothing else can be built for armv6 yet: the JIT and ILC do not emit A32 code.
 
 - `isa-gate` checks every file of the armv6 runtime pack with `armv6-isa-check.py`;
   `link-closure` links all of its archives into one executable per GC flavour and checks
-  the result, so that code the linker adds is covered too.
+  the result, so that code the linker adds is covered too, and that it needs no glibc symbol
+  version newer than `GLIBC_2.34` (`m3/elfcheck.py glibc`).
 - `build-hygiene` (`scripts/build-hygiene.py`) checks that every compile command used the
   ARMv6 flags and the sysroot, and that no header came from the build host.
 - `helpers-armv6` and `libs-armv6` run the helper and native library harnesses on the
@@ -394,7 +398,7 @@ pack and runs them under `arm1176`, with the same apps built for linux-arm as th
 /kit/m3/m3.sh sysroot-armv6 sysroot-armv7 toolchain-versions linker-conformance build-armv6-jit-release \
   build-armv6-jit-checked build-armv6-release build-armv6-checked stub-encodings corpus methods-armv6 \
   ilc-objects apps-armv7 app-negatives app-stand-in corpus-runner-armv7 apps-armv6 census-armv6 \
-  corpus-runner-armv6 aot-zero-diff collect manifest
+  corpus-runner-armv6 aot-zero-diff collect device-bundle device-rehearsal manifest
 ```
 
 The steps take the linux-arm ILC, NativeAOT SDK, framework and native libraries from
@@ -459,6 +463,10 @@ steps put them.
 - `collect` hard-links the object and the gate and shipping executables of every ARMv6 app build
   into `/work/m3/compare/outputs` and writes their manifest (`scripts/zero-diff.py manifest`) to
   `/work/m3/compare/outputs.json`.
+- `device-bundle` (`device/bundle.sh`) packs apps for a run on a board as
+  `/work/device/pi-demo.tar.gz`, and `device-rehearsal` (`device/rehearse.sh`) runs that bundle
+  under `arm1176` as a board would (see Running on a Raspberry Pi). They need `apps-armv6` and
+  `corpus-runner-armv6`.
 - `manifest` adds the linkers and the SHA-256 of the linker conformance facts to the manifest of
   the run.
 
@@ -504,7 +512,8 @@ fails ends the build:
   entry (the interface dispatch stubs), since thunks overwrite r12, and on armv6 on any thunk but
   lld's A32 ones. On armv6 each thunk that ILC writes for an undefined symbol (`X$thunk`) must be a
   `b` to `X`, and `X` a function: code that loaded the address of a thunk for data would read an
-  instruction. On armv6 the ISA gate then checks `gate/APP` with `isa-allowlist.json`.
+  instruction. On armv6 it must need no glibc symbol version newer than `GLIBC_2.34`
+  (`m3/elfcheck.py glibc`), and the ISA gate then checks `gate/APP` with `isa-allowlist.json`.
 - `run` runs `APP` under `arm1176` or `cortex-a7` and compares its exit status and output.
 
 `--object OBJECT` takes the object instead of compiling the app, for the stand-in and the negative
@@ -522,6 +531,13 @@ The apps:
   Volatile and Interlocked, boxing and unboxing stubs, long arithmetic and a P/Invoke with a GC
   transition. It throws no exception, starts no thread and does not force a GC, which later
   milestones cover.
+- `hello` prints `Hello, World!` with `Console.WriteLine`. Console's first write sets up the
+  terminal and signal handling, which starts a native thread, and writes through a synchronized
+  `StreamWriter` with the UTF-8 encoder and a `SafeFileHandle`, the first finalizable object.
+- `sysinfo` greets the board it runs on, or prints its arguments, and prints what the device tree,
+  the kernel (`getauxval`, `uname`) and glibc report, through Console and `File.ReadAllText`. Its
+  output depends on the machine, so only its exit status is checked. It reads only files that
+  exist and parses with `TryParse`, so that no exception is thrown.
 
 `m3/census.sh [--target armv6|armv7] [--jit Release|Checked] [--single-all] [--expect-none] [APP...]`
 takes each app's closure, at MinOpts and with `-O`, from a linux-arm compile with the ARMv7 JIT.
@@ -556,3 +572,73 @@ when `census.sh` or `census.py` changes. `m3-report` (`m3/report.sh`) then requi
 summaries and linker conformance facts to be the same. Nothing is excluded: the debug information
 names only paths inside the container, which are the same on both hosts, so the build IDs, SHA-1
 hashes of the files, must match too.
+
+## Running on a Raspberry Pi
+
+`device/bundle.sh` (the `device-bundle` step) packs ARMv6 apps for a run on a Raspberry Pi 1, a
+Zero or a Compute Module 1, or another ARM1176 board, into `/work/device/pi-demo.tar.gz`, which the
+`m3` job also uploads as the artifacts `pi-demo-amd64` and `pi-demo-arm64`:
+
+- `hello` and `sysinfo`, and in `bin/` `ret42`, `features` and the corpus runner's drivers, at
+  MinOpts and with `-O`, `features` and `hello` also with the Checked runtime: the shipping links
+  of `apps-armv6` and `corpus-runner-armv6` with the Release JIT, without debug information.
+  `elfcheck.py compare` shows that their allocated bytes are those of the gate links;
+  `/work/device/debug` keeps them with debug information, for symbolizing.
+- `expected/`: each app's exit status and output on `arm1176`; for the corpus runner, its output
+  there, which the oracle checked.
+- `bin/smoke-v6`, `smoke/v6.S` built freestanding: the ARMv6K, CP15 and VFPv2 operations the port
+  relies on, before any library loads.
+- `bin/catch` (`device/catch.c`), which runs a program and its threads traced with ptrace where the
+  kernel allows it, and for each SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGTRAP and SIGABRT writes the
+  fault address and pc, lr and sp as addresses in the files mapped there, which `llvm-symbolizer
+  --obj` resolves against `/work/device/debug`, at once, before it passes the signal on unchanged.
+  It kills a program after a time limit and otherwise exits as the program did.
+- `lib/libgcc_s.so.1` from the sysroot, for images without one.
+- `run.sh`, `README`, `SHA256SUMS` of every file but `MANIFEST`, and `MANIFEST`, which records the
+  build.
+
+The executables need glibc 2.34 or later with the hard-float loader `/lib/ld-linux-armhf.so.3`:
+Raspberry Pi OS Bookworm or later, or Yocto 3.4 (honister) or later for `MACHINE=raspberrypi`,
+`raspberrypi0` or `raspberrypi-cm`. glibc 2.34 brought the 64-bit `time_t` functions that .NET
+calls on ARM32 and exports them whether or not the rest of an image is built with 64-bit `time_t`,
+as Yocto does from 4.3 (nanbield) on; that only matters to libraries whose API passes `time_t`,
+such as OpenSSL. Every executable in the bundle must need `GLIBC_2.34` at most (`elfcheck.py
+glibc`). To run the bundle:
+
+```bash
+scp -O pi-demo.tar.gz root@BOARD:/tmp/       # -O: dropbear, Yocto's usual SSH server, has no SFTP
+ssh -t root@BOARD 'cd /tmp && tar -xzf pi-demo.tar.gz && sh pi-demo/run.sh'
+```
+
+`run.sh` is POSIX sh, as busybox runs it, needs no root and writes only `results/` and
+`results.tar.gz` in its directory. It records the board's facts in `results/device.txt`, then stops
+with one sentence if the bundle is damaged, its file system is mounted noexec, the CPU rejects
+`smoke-v6`, the loader is missing (a musl or soft-float image) or glibc is older than 2.34, and uses
+`lib/` if the board's `libgcc_s.so.1` is missing or unusable. It then runs each executable under
+`catch` with a time limit, its input from `/dev/null` and `LC_ALL=C`, and prints a `PASS` or `FAIL`
+line with the time it took and the alignment fixups the kernel made (`/proc/cpu/alignment`). In a
+terminal it ends with the demo, `hello` and `sysinfo` as one would run them, also under `catch`,
+where Console also reads the terminfo entry of `TERM`; with the board's locale, unless it names a
+character set other than UTF-8: Console throws, if only internally, for one that .NET does not
+know, so the demo then sets `LC_ALL=C` too. A failed run leaves its output, `catch`'s report and the
+end of `dmesg` in `results.tar.gz`, which `run.sh` also writes when it is interrupted.
+
+`device/rehearse.sh` (the `device-rehearsal` step) runs `run.sh` from the bundle with the apps
+under `arm1176` against the sysroot, through `PI_DEMO_RUNNER` and `PI_DEMO_ROOT`: without a
+terminal; in a pseudo-terminal with a `TERM` whose terminfo entry the sysroot has and with one it
+does not; and with `device/highmem.c` preloaded, which reserves the free address space below
+0xA0000000, so that the GC heap and the stacks of threads lie above 0x80000000, as on a board,
+where the kernel maps from the top down, while `qemu-arm` maps upwards from 0x40000000. Every run
+must pass, as must a run against a root without `libgcc_s.so.1`, and `run.sh` must stop, saying
+why, for a glibc 2.31 and for a root without the hard-float loader. `qemu-arm` has no ptrace, so
+the step builds `catch` for the container and checks that it locates a crash in the main thread
+and in another one, passes on a signal that the program handles, keeps the exit status, lets a
+program with threads exit, and kills a program that runs too long, also one that keeps raising
+signals. `m3-report` requires
+`SHA256SUMS` to be the same from the two hosts.
+
+What `arm1176` does not show, and only a board does: the VFP11 coprocessor leaves NaN, subnormal
+and underflowing operands to the kernel's VFP support code, so such operations are slow and take a
+different path than QEMU's softfloat; the kernel fixes up unaligned LDM, STM, LDRD and STRD, where
+`qemu-arm` raises SIGBUS; a Pi 1 has one CPU, while under `qemu-arm` the GC counts the host's; and
+its memory, storage and speed.
