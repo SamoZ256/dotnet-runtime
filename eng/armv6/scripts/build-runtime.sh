@@ -27,7 +27,10 @@ case "$mode" in
     [[ $# -eq 0 ]] || die "armv6 builds clr.nativeaotruntime and libs.native only and take no extra arguments"
     export ROOTFS_DIR="${ROOTFS_DIR:-$WORK/sysroots/armv6}"
     check_rootfs "$ROOTFS_DIR" armv6
-    cmd=(./build.sh clr.nativeaotruntime+libs.native -a armv6 --cross -rc "$config" -lc Release /p:RunAnalyzers=false)
+    # The sysroot's glibc 2.36 has arc4random_buf, which is GLIBC_2.36 on ARM. Without it minipal
+    # uses getrandom, and the runtime needs GLIBC_2.34 at most, as elfcheck.py requires.
+    cmd=(./build.sh clr.nativeaotruntime+libs.native -a armv6 --cross -rc "$config" -lc Release /p:RunAnalyzers=false
+      -cmakeargs -DHAVE_ARC4RANDOM_BUF=0)
     ;;
   armv6-jit)
     # The JITs that run on the build host and target other architectures, including the
