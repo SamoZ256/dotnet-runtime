@@ -61,7 +61,7 @@ step_ilc_objects() {
   python3 -I "$KIT/scripts/armv6-isa-check.py" --quiet --relocations armv6 --require-vfp-args "${objects[@]}"
 }
 
-M3_APP_NAMES=(ret42 features)
+M3_APP_NAMES=(ret42 features hello sysinfo)
 
 # Runs app.sh for each app with each JIT configuration, at MinOpts and with -O, for TARGET with each
 # RUNTIME configuration.
