@@ -63,9 +63,10 @@ step_isa_gate() {
 
 # Links every archive of the runtime pack into one executable per GC flavour, so that
 # code the linker adds (PLT entries, veneers, thunks) is checked too. lld picks movw/movt
-# thunks as soon as one input is tagged ARMv7, even if the output is tagged ARMv6.
+# thunks as soon as one input is tagged ARMv7, even if the output is tagged ARMv6. The
+# executables must need no glibc newer than the apps may (elfcheck.py glibc).
 step_link_closure() {
-  local aotsdk native out="$M1/link-closure" gc variant
+  local aotsdk native out="$M1/link-closure" gc variant failed=0
   aotsdk="$(armv6_aotsdk Release)"
   native="$(armv6_native)"
   mkdir -p "$out"
@@ -78,7 +79,9 @@ step_link_closure() {
       "$native"/*.a -Wl,--no-whole-archive -Wl,--allow-multiple-definition \
       -Wl,--unresolved-symbols=ignore-all -ldl -lm -lpthread
   done
-  isa_check --json "$M1/link-closure.json" "$out"/closure-*
+  isa_check --json "$M1/link-closure.json" "$out"/closure-* || failed=1
+  python3 -I "$KIT/m3/elfcheck.py" glibc "$out"/closure-* || failed=1
+  return "$failed"
 }
 
 step_build_hygiene() {

@@ -13,7 +13,13 @@
       its target. A thunk overwrites r12, so none may lead to a function that reads r12 on entry;
       on armv6 every thunk must be one of lld's A32 thunks. On armv6 every thunk that ILC writes for
       an undefined symbol (X$thunk) must branch to X, and X must be a function: code that loads the
-      address of a thunk in place of that of data reads an instruction.
+      address of a thunk in place of that of data reads an instruction. On armv6 EXE must also
+      pass the glibc check.
+  elfcheck.py glibc EXE...
+      Each EXE may need glibc versions GLIBC_x.y up to GLIBC_2.34 only, and no other GLIBC_ version
+      such as GLIBC_ABI_DT_RELR. Devices with glibc 2.34 or 2.35, such as Yocto honister and
+      kirkstone, then run it; 2.34 is the first glibc with the 64-bit time_t functions that .NET
+      uses on ARM32.
 
 The exit status is 1 if a check fails.
 """
@@ -44,6 +50,9 @@ PT_LOAD, PT_DYNAMIC, PT_INTERP = 1, 2, 3
 PF_X = 1
 SHF_ALLOC = 2
 SHT_RELA, SHT_DYNAMIC, SHT_REL, SHT_RELR = 4, 6, 9, 19
+SHT_DYNSYM, SHT_GNU_VERNEED, SHT_GNU_VERSYM = 11, 0x6FFFFFFE, 0x6FFFFFFF
+GLIBC_FLOOR = (2, 34)
+GLIBC_VERSION = re.compile(r"GLIBC_(\d+)\.(\d+)")
 DT_TEXTREL, DT_FLAGS, DT_FLAGS_1 = 22, 30, 0x6FFFFFFB
 DF_TEXTREL, DF_1_PIE = 0x4, 0x08000000
 EF_HARD_FLOAT_EABI5 = 0x05000400
@@ -199,6 +208,64 @@ def ilc_thunks(image):
     return problems, number
 
 
+def glibc_versions(image):
+    """{name: sorted names of the dynamic symbols bound to it} for every GLIBC_* version that the image
+    needs (.gnu.version_r), which the dynamic loader checks whether or not a symbol is bound to it."""
+    names_by_index, needed = {}, set()
+    for s in image.elf.find(SHT_GNU_VERNEED):
+        raw = bytes(image.elf.contents(s))
+        strings = bytes(image.elf.contents(image.elf.sections[s.link]))
+        offset = 0
+        for _ in range(s.info):
+            _, count, _, aux, following = struct.unpack_from("<HHIII", raw, offset)
+            entry = offset + aux
+            for _ in range(count):
+                _, _, index, name, next_aux = struct.unpack_from("<IHHII", raw, entry)
+                names_by_index[index & 0x7FFF] = gate.c_string(strings, name)
+                needed.add(names_by_index[index & 0x7FFF])
+                entry += next_aux
+            offset += following
+    versions = {name: set() for name in needed if name.startswith("GLIBC_")}
+    for table in image.elf.find(SHT_DYNSYM):
+        versym = next((s for s in image.elf.find(SHT_GNU_VERSYM) if s.link == table.index), None)
+        if versym is None:
+            continue
+        indices = struct.unpack_from(f"<{versym.size // 2}H", image.elf.contents(versym))
+        strings = bytes(image.elf.contents(image.elf.sections[table.link]))
+        raw = image.elf.contents(table)
+        for i, (name, _, _, _, _, _) in enumerate(struct.iter_unpack("<IIIBBH", raw[:len(raw) // 16 * 16])):
+            version = names_by_index.get(indices[i] & 0x7FFF) if i < len(indices) else None
+            if version in versions:
+                versions[version].add(gate.c_string(strings, name))
+    return {v: sorted(s) for v, s in versions.items()}
+
+
+def glibc_problems(image):
+    """(problems, newest (major, minor)) for the GLIBC_* versions that the image needs: each must be
+    GLIBC_major.minor no newer than the floor; GLIBC_PRIVATE and GLIBC_ABI_DT_RELR, for example, fail."""
+    problems, numbered = [], []
+    for name, symbols in sorted(glibc_versions(image).items()):
+        m = GLIBC_VERSION.fullmatch(name)
+        version = (int(m.group(1)), int(m.group(2))) if m else None
+        if version is not None:
+            numbered.append(version)
+        if version is None or version > GLIBC_FLOOR:
+            problems.append(f"needs {name}, which glibc {GLIBC_FLOOR[0]}.{GLIBC_FLOOR[1]} does not have"
+                            + (f", for {', '.join(symbols)}" if symbols else ""))
+    return problems, max(numbered, default=None)
+
+
+def glibc(args):
+    failed = 0
+    for path in args.exe:
+        problems, newest = glibc_problems(Image(path))
+        print(f"{path}: needs GLIBC_{newest[0]}.{newest[1]} at most" if newest else f"{path}: needs no glibc version")
+        for p in problems:
+            print(f"ERROR: {path}: {p}")
+        failed |= bool(problems)
+    return failed
+
+
 def check(args):
     image = Image(args.exe)
     problems = []
@@ -220,15 +287,19 @@ def check(args):
     problems += relocation_problems
     thunk_problems, found = thunks(image, args.target)
     problems += thunk_problems
+    newest = None
     if args.target == "armv6":
         ilc_problems, ilc_thunk_number = ilc_thunks(image)
         problems += ilc_problems
+        glibc_found, newest = glibc_problems(image)
+        problems += glibc_found
     print(f"{args.exe}: e_type {image.type}, DT_FLAGS_1 {tags.get(DT_FLAGS_1, 0):#x}, e_flags {image.flags:#010x}, "
           f"entry {image.entry:#x}, text relocations: {'yes' if textrel else 'none'}")
     print("dynamic relocations: " + (", ".join(f"{n} {k}" for k, n in sorted(counts.items())) or "none"))
     print(f"{len(found)} linker thunks")
     if args.target == "armv6":
         print(f"{ilc_thunk_number} thunks of ILC for undefined symbols")
+        print(f"glibc: GLIBC_{newest[0]}.{newest[1]} at most" if newest else "glibc: no version needed")
     for t in found:
         decoded = (f"{t['decoded']:#x} {','.join(t['symbols']) or t['place']}" if t["decoded"] is not None
                    else "not decoded")
@@ -238,7 +309,8 @@ def check(args):
     if args.json:
         with open(args.json, "w") as f:
             json.dump({"path": args.exe, "target": args.target, "entry": image.entry, "flags": image.flags,
-                       "dynamic_relocations": counts, "thunks": found, "problems": problems}, f, indent=1)
+                       "dynamic_relocations": counts, "thunks": found,
+                       "glibc": f"{newest[0]}.{newest[1]}" if newest else None, "problems": problems}, f, indent=1)
     return 1 if problems else 0
 
 
@@ -252,9 +324,11 @@ def main():
     p.add_argument("--target", choices=("armv6", "armv7"), required=True)
     p.add_argument("--json")
     p.add_argument("exe")
+    p = commands.add_parser("glibc")
+    p.add_argument("exe", nargs="+")
     args = parser.parse_args()
     try:
-        sys.exit(compare(args) if args.command == "compare" else check(args))
+        sys.exit({"compare": compare, "check": check, "glibc": glibc}[args.command](args))
     except (gate.InputError, OSError) as e:
         sys.exit(f"ERROR: {e}")
 

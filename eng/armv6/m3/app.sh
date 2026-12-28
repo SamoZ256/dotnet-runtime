@@ -205,7 +205,7 @@ passed identical "$(tail -n 1 "$out/identical.log")"
 
 python3 -I "$KIT/m3/elfcheck.py" check --target "$target" --json "$out/elfcheck.json" "$out/gate/$name" \
   > "$out/elfcheck.log" 2>&1 || { cat "$out/elfcheck.log"; failed executable "see $out/elfcheck.log"; }
-grep -E '^(dynamic relocations|thunk |[0-9]+ linker thunks)' "$out/elfcheck.log" || true
+grep -E '^(dynamic relocations|thunk |[0-9]+ linker thunks|glibc:)' "$out/elfcheck.log" || true
 if [[ "$target" == armv6 ]]; then
   "$KIT/scripts/armv6-isa-check.py" --allowlist "$KIT/isa-allowlist.json" --json "$out/executable.isa.json" \
     "$out/gate/$name" > "$out/executable.isa.log" 2>&1 ||
