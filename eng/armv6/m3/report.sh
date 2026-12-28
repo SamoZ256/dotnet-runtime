@@ -111,4 +111,18 @@ if same_on_hosts "$file"; then
 else
   status=1
 fi
+
+echo
+echo "## Raspberry Pi bundle"
+echo
+file=device/pi-demo/SHA256SUMS
+if same_on_hosts "$file"; then
+  echo "The same $(wc -l < "m3-arm64/$file") files on both hosts, in the artifacts pi-demo-amd64 and pi-demo-arm64."
+else
+  status=1
+fi
+for log in m3-*/device/rehearsal/*/run.log; do
+  [[ -f "$log" ]] || continue
+  echo "- ${log%%/*} rehearsal \`$(basename "$(dirname "$log")")\`: $(grep -aE '^([0-9]+ of [0-9]+ passed|STOP:)' "$log" | tail -n 1)"
+done
 exit "$status"

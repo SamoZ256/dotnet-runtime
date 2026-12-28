@@ -425,7 +425,7 @@ jobs:
           /kit/m3/m3.sh sysroot-armv6 sysroot-armv7 toolchain-versions linker-conformance build-armv6-jit-release
           build-armv6-jit-checked build-armv6-release build-armv6-checked stub-encodings corpus methods-armv6
           ilc-objects apps-armv7 app-negatives app-stand-in corpus-runner-armv7 apps-armv6 census-armv6
-          corpus-runner-armv6 aot-zero-diff collect manifest
+          corpus-runner-armv6 aot-zero-diff collect device-bundle device-rehearsal manifest
 
       - name: Collect logs
         if: always()
@@ -433,11 +433,15 @@ jobs:
           [ -n "${ARMV6_HOST_WORK:-}" ] || exit 0
           sudo mkdir -p "$ARMV6_HOST_WORK/work/logs"
           eng/armv6/dev.sh info | sudo tee "$ARMV6_HOST_WORK/work/logs/image.txt" > /dev/null || true
-          # The summaries and results of each step and the manifest of the ARMv6 apps that m3-report
-          # compares, without the binaries, the per-method outputs and the census's compile logs.
+          # The summaries and results of each step, the manifest of the ARMv6 apps and the checksums of
+          # the Raspberry Pi bundle that m3-report compares, without the binaries, the per-method
+          # outputs and the census's compile logs, and the results of each rehearsal of the bundle.
           (cd "$ARMV6_HOST_WORK/work" &&
-            sudo find m2 m3 aot-zero-diff -maxdepth 4 -not -path '*/rows/*' -not -name expected.json \
-              \( -name '*.json' -o -name '*.jsonl' -o -name '*.tsv' -o -name '*.txt' -o -name '*.log' \)) > "$RUNNER_TEMP/m3-files.txt" || true
+            sudo find m2 m3 aot-zero-diff device -maxdepth 4 -not -path '*/rows/*' -not -name expected.json \
+              \( -name '*.json' -o -name '*.jsonl' -o -name '*.tsv' -o -name '*.txt' -o -name '*.log' \
+                -o -name SHA256SUMS -o -name MANIFEST \)
+            sudo find device/rehearsal -maxdepth 3 \( -name results.tar.gz -o -name '*.stderr' -o -name '*.report' \)
+          ) > "$RUNNER_TEMP/m3-files.txt" || true
           sudo tar -C "$ARMV6_HOST_WORK/work" --ignore-failed-read -czf "$RUNNER_TEMP/m3-logs.tar.gz" logs -T "$RUNNER_TEMP/m3-files.txt"
           sudo chown "$(id -u)" "$RUNNER_TEMP/m3-logs.tar.gz"
 
@@ -446,6 +450,13 @@ jobs:
         with:
           name: m3-${{ matrix.arch }}
           path: ${{ runner.temp }}/m3-logs.tar.gz
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: pi-demo-${{ matrix.arch }}
+          path: ${{ env.ARMV6_HOST_WORK }}/work/device/pi-demo.tar.gz
+          if-no-files-found: ignore
 
   m3-report:
     if: always() && github.repository != 'dotnet/runtime'
