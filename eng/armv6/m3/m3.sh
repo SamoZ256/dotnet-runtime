@@ -156,6 +156,10 @@ step_collect() {
   echo "$count files of $(find "$compare/outputs" -mindepth 2 -maxdepth 2 -type d | wc -l) ARMv6 app builds"
 }
 
+# The apps packed for a run on a board, and a run of that bundle under arm1176 as a board would run it.
+step_device_bundle() { "$KIT/device/bundle.sh"; }
+step_device_rehearsal() { "$KIT/device/rehearse.sh"; }
+
 step_manifest() {
   local linker
   {

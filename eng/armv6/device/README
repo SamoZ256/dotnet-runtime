@@ -1,0 +1,8 @@
+ARMv6 NativeAOT apps for a Raspberry Pi 1 or another ARM1176 board. MANIFEST names the commit.
+
+  sh run.sh          checks the board, runs every app, and in a terminal shows the demo
+  ./hello            Hello, World! through System.Console
+  ./sysinfo [TEXT]   greets the board, or prints TEXT, and lists what the board reports
+
+run.sh needs no root and writes only results/ and results.tar.gz here. Send its summary, and
+results.tar.gz if a run failed.
