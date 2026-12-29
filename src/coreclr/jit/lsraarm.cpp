@@ -172,6 +172,46 @@ int LinearScan::BuildShiftLongCarry(GenTree* tree)
     return srcCount;
 }
 
+#ifdef TARGET_ARMV6
+//------------------------------------------------------------------------
+// isNaNTest: Whether a compare only tests a floating-point value for NaN, as 'x != x' in double.IsNaN does.
+//
+// Arguments:
+//    tree - the compare
+//
+// Notes:
+//    The VFP of an ARM1176 leaves a compare of a NaN to the kernel's VFP support code, which takes about 2 us, so
+//    the code generator does without it (see CodeGen::genCodeForNaNTest).
+//
+bool LinearScan::isNaNTest(GenTree* tree)
+{
+    GenTree* op1 = tree->gtGetOp1();
+    GenTree* op2 = tree->gtGetOp2();
+    if (!varTypeIsFloating(op1) || !op1->OperIs(GT_LCL_VAR) || !op2->OperIs(GT_LCL_VAR) ||
+        (op1->AsLclVar()->GetLclNum() != op2->AsLclVar()->GetLclNum()) ||
+        m_compiler->lvaGetDesc(op1->AsLclVar())->IsAddressExposed())
+    {
+        return false;
+    }
+
+    // The code generator only sets the Z flag as VCMP does.
+    GenCondition condition;
+    if (!tree->OperIs(GT_CMP))
+    {
+        condition = GenCondition::FromFloatRelop(tree);
+    }
+    else if ((tree->gtNext != nullptr) && tree->gtNext->OperIs(GT_JCC, GT_SETCC))
+    {
+        condition = tree->gtNext->AsCC()->gtCondition;
+    }
+    else
+    {
+        return false;
+    }
+    return condition.Is(GenCondition::FEQ, GenCondition::FNEU);
+}
+#endif // TARGET_ARMV6
+
 //------------------------------------------------------------------------
 // BuildNode: Build the RefPositions for a node
 //
@@ -551,6 +591,25 @@ int LinearScan::BuildNode(GenTree* tree)
         case GT_GE:
         case GT_GT:
         case GT_CMP:
+#ifdef TARGET_ARMV6
+            if (isNaNTest(tree))
+            {
+                // CodeGen::genCodeForNaNTest examines the bits of the value in integer registers.
+                buildInternalIntRegisterDefForNode(tree);
+                if (tree->gtGetOp1()->TypeIs(TYP_DOUBLE))
+                {
+                    buildInternalIntRegisterDefForNode(tree);
+                }
+                srcCount = BuildOperandUses(tree->gtGetOp1());
+                srcCount += BuildOperandUses(tree->gtGetOp2());
+                buildInternalRegisterUses();
+                if (dstCount == 1)
+                {
+                    BuildDef(tree);
+                }
+                break;
+            }
+#endif // TARGET_ARMV6
             srcCount = BuildCmp(tree);
             break;
 

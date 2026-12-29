@@ -1267,9 +1267,19 @@ void CodeGen::genCodeForCompare(GenTreeOp* tree)
     if (varTypeIsFloating(op1Type))
     {
         assert(op1Type == op2Type);
-        emit->emitInsBinary(INS_vcmp, emitTypeSize(op1Type), op1, op2);
-        // vmrs with register 0xf has special meaning of transferring flags
-        emit->emitIns_R(INS_vmrs, EA_4BYTE, REG_R15);
+#ifdef TARGET_ARMV6
+        if (internalRegisters.Count(tree) != 0)
+        {
+            // See LinearScan::isNaNTest.
+            genCodeForNaNTest(tree);
+        }
+        else
+#endif // TARGET_ARMV6
+        {
+            emit->emitInsBinary(INS_vcmp, emitTypeSize(op1Type), op1, op2);
+            // vmrs with register 0xf has special meaning of transferring flags
+            emit->emitIns_R(INS_vmrs, EA_4BYTE, REG_R15);
+        }
     }
     else
     {
@@ -1285,6 +1295,45 @@ void CodeGen::genCodeForCompare(GenTreeOp* tree)
         genProduceReg(tree);
     }
 }
+
+#ifdef TARGET_ARMV6
+//------------------------------------------------------------------------
+// genCodeForNaNTest: Compare a floating-point value with itself without the VFP, whose compare of a NaN the kernel
+//                    has to emulate. Sets the Z flag if the value is not a NaN, and clears it if it is one. The
+//                    other flags differ from those of VCMP.
+//
+// Arguments:
+//    tree - the compare, for which LinearScan::isNaNTest is true
+//
+void CodeGen::genCodeForNaNTest(GenTreeOp* tree)
+{
+    emitter*  emit = GetEmitter();
+    regNumber reg  = tree->gtGetOp1()->GetRegNum();
+    regNumber tmp  = internalRegisters.Extract(tree);
+
+    // Without its sign, a value is a NaN if its bits are above those of infinity.
+    if (tree->gtGetOp1()->TypeIs(TYP_FLOAT))
+    {
+        emit->emitIns_Mov(INS_vmov_f2i, EA_4BYTE, tmp, reg, /* canSkip */ false);
+        emit->emitIns_R_R_I(INS_lsl, EA_4BYTE, tmp, tmp, 1, INS_FLAGS_NOT_SET);
+        // C is set if (infinity << 1) >= tmp
+        emit->emitIns_R_R_I(INS_rsb, EA_4BYTE, tmp, tmp, (int)0xFF000000, INS_FLAGS_SET);
+    }
+    else
+    {
+        regNumber high = internalRegisters.Extract(tree);
+        emit->emitIns_R_R_R(INS_vmov_d2i, EA_8BYTE, tmp, high, reg);
+        // high = (high << 1) + (low != 0)
+        emit->emitIns_R_I(INS_cmp, EA_4BYTE, tmp, 1);
+        emit->emitIns_R_R_R(INS_adc, EA_4BYTE, high, high, high, INS_FLAGS_NOT_SET);
+        // C is set if (high half of infinity << 1) >= high
+        instGen_Set_Reg_To_Imm(EA_4BYTE, tmp, (int)0xFFE00000);
+        emit->emitIns_R_R(INS_cmp, EA_4BYTE, tmp, high);
+    }
+    // tmp = C - 1
+    emit->emitIns_R_R_R(INS_sbc, EA_4BYTE, tmp, tmp, tmp, INS_FLAGS_SET);
+}
+#endif // TARGET_ARMV6
 
 //------------------------------------------------------------------------
 // genCodeForJTrue: Produce code for a GT_JTRUE node.

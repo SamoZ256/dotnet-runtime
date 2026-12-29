@@ -2011,6 +2011,9 @@ private:
     void MarkSwiftErrorBusyForCall(GenTreeCall* call);
     void MarkAsyncContinuationBusyForCall(GenTreeCall* call);
     int  BuildCmp(GenTree* tree);
+#ifdef TARGET_ARMV6
+    bool isNaNTest(GenTree* tree);
+#endif
     int  BuildCmpOperands(GenTree* tree);
     int  BuildBlockStore(GenTreeBlk* blkNode);
     int  BuildModDiv(GenTree* tree);
