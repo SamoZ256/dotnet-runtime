@@ -38,6 +38,20 @@ alignment_faults() { awk '/^User:/ { print $2 }' "$root/proc/cpu/alignment" 2>/d
 # busybox awk prints %d as a 32-bit int and ash computes in 32 bits, so the milliseconds since boot
 # would overflow after 24.9 days: the difference is taken in awk, in floating point.
 since_ms() { awk -v start="$1" '{ printf "%.0f\n", ($1 - start) * 1000 }' /proc/uptime; }
+# TEST: whether the output of TEST is the expected one. The sign of a NaN that an operation makes is not
+# specified, and the VFP11 and the kernel's VFP support code choose another one than qemu-arm, so in the
+# results of the corpus the default NaNs of both signs, and no other values, are the same.
+same_nans() { sed 's/ fff8000000000000/ 7ff8000000000000/g; s/ ffc00000 / 7fc00000 /g; s/ ffc00000 / 7fc00000 /g; s/ ffc00000$/ 7fc00000/' "$1"; }
+same_output() {
+  cmp -s "expected/$1.stdout" "results/$1.stdout" && return 0
+  case "$1" in corpus-*) ;; *) return 1;; esac
+  same_nans "expected/$1.stdout" > results/expected.nans
+  same_nans "results/$1.stdout" > results/actual.nans
+  same=0
+  cmp -s results/expected.nans results/actual.nans || same=1
+  rm -f results/expected.nans results/actual.nans
+  return "$same"
+}
 # LIMIT REPORT COMMAND...: runs COMMAND with the variables of run_env for at most LIMIT seconds,
 # under catch, which writes REPORT.
 run_env=""
@@ -97,9 +111,9 @@ case "$(echo "$charset" | tr 'A-Z' 'a-z')" in
 esac
 
 # The order of risk: the CPU features without any library, the runtime alone, the code generation
-# features, then System.Console, file I/O and the corpus of methods.
+# features, then System.Console, file I/O, threads and the corpus of methods.
 tests="smoke-v6 ret42-minopts ret42 features-minopts features features-checked-runtime hello hello-checked-runtime
-  sysinfo corpus-minopts corpus-fullopts"
+  sysinfo threads-minopts threads threads-checked-runtime corpus-minopts corpus-fullopts"
 
 rc=0
 $runner ./bin/smoke-v6 > results/smoke-v6.stdout 2> results/smoke-v6.stderr || rc=$?
@@ -150,7 +164,7 @@ for test in $tests; do
   [ "$rc" -eq "$wanted" ] || why="exit status $rc, expected $wanted"
   [ "$rc" -eq 124 ] && why="still running after $limit s"
   [ "$rc" -gt 128 ] && [ "$rc" -ne 124 ] && why="killed by signal $(( rc - 128 ))"
-  if [ -z "$why" ] && [ -f "expected/$test.stdout" ] && ! cmp -s "expected/$test.stdout" "results/$test.stdout"; then
+  if [ -z "$why" ] && [ -f "expected/$test.stdout" ] && ! same_output "$test"; then
     why="the output differs from expected/$test.stdout, that on arm1176"
   fi
   if [ -n "$before" ] && [ -n "$after" ] && [ "$after" != "$before" ]; then

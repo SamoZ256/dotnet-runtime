@@ -425,7 +425,7 @@ jobs:
           /kit/m3/m3.sh sysroot-armv6 sysroot-armv7 toolchain-versions linker-conformance build-armv6-jit-release
           build-armv6-jit-checked build-armv6-release build-armv6-checked stub-encodings corpus methods-armv6
           ilc-objects apps-armv7 app-negatives app-stand-in corpus-runner-armv7 apps-armv6 census-armv6
-          corpus-runner-armv6 aot-zero-diff collect device-bundle device-rehearsal manifest
+          corpus-runner-armv6 suspension aot-zero-diff collect device-bundle device-rehearsal manifest
 
       - name: Collect logs
         if: always()

@@ -403,7 +403,7 @@ pack and runs them under `arm1176`, with the same apps built for linux-arm as th
 /kit/m3/m3.sh sysroot-armv6 sysroot-armv7 toolchain-versions linker-conformance build-armv6-jit-release \
   build-armv6-jit-checked build-armv6-release build-armv6-checked stub-encodings corpus methods-armv6 \
   ilc-objects apps-armv7 app-negatives app-stand-in corpus-runner-armv7 apps-armv6 census-armv6 \
-  corpus-runner-armv6 aot-zero-diff collect device-bundle device-rehearsal manifest
+  corpus-runner-armv6 suspension aot-zero-diff collect device-bundle device-rehearsal manifest
 ```
 
 The steps take the linux-arm ILC, NativeAOT SDK, framework and native libraries from
@@ -462,6 +462,16 @@ steps put them.
   an app and compare its results with the oracle's. `corpus-runner-armv6` runs it with the Release
   and the Checked JIT: when an optimized compile fails, the Release JIT compiles the method again
   at MinOpts, and only the Checked JIT reports it.
+- `suspension` (`m3/unwind/run.sh [APP...]`) checks how the runtime stops threads in managed code for
+  a GC. A signal can stop a thread at any instruction, but the unwind table of a method holds only
+  while its frame is established, so the runtime recognizes the A32 prologs and epilogs that the JIT
+  generates (`Runtime/unix/A32PrologEpilog.h`) and lets the thread run on from there. `check.py`
+  follows the SP through every method of the ARMv6 builds of `threads` and the corpus runner and
+  requires each instruction at which the table does not hold to be recognized; it must fail for
+  recognizers that lack a line or do not know the end of a stack probe. Then the builds of `threads` must pass with
+  `qemu-arm -one-insn-per-tb`: `qemu-arm` delivers signals between translated blocks, so otherwise
+  they arrive mostly at calls and returns, where the runtime can stop a thread without the
+  recognizer.
 - `aot-zero-diff` runs `scripts/aot-zero-diff.sh --control` (see M2) with the IL of the linux-arm
   builds of the apps and of the corpus runner's drivers as further inputs, so it comes after
   `apps-armv7` and `corpus-runner-armv7`.
@@ -519,7 +529,9 @@ fails ends the build:
   `b` to `X`, and `X` a function: code that loaded the address of a thunk for data would read an
   instruction. On armv6 it must need no glibc symbol version newer than `GLIBC_2.34`
   (`m3/elfcheck.py glibc`), and the ISA gate then checks `gate/APP` with `isa-allowlist.json`.
-- `run` runs `APP` under `arm1176` or `cortex-a7` and compares its exit status and output.
+- `run` runs `APP` under `arm1176` or `cortex-a7` and compares its exit status and output. On armv6
+  it runs on one CPU of the host, like a Pi 1: QEMU translates the CP15 data memory barrier to
+  nothing, so threads on several CPUs can see accesses reordered across it.
 
 `--object OBJECT` takes the object instead of compiling the app, for the stand-in and the negative
 controls, and `--no-object-gate` skips the gate of the object, for the negative controls.
@@ -534,8 +546,8 @@ The apps:
   interface, generic virtual, delegates, function pointers), statics, static constructors and
   thread statics, strings, shared generics, switches, try/finally on the normal path, stackalloc,
   Volatile and Interlocked, boxing and unboxing stubs, long arithmetic and a P/Invoke with a GC
-  transition. It throws no exception, starts no thread and does not force a GC, which later
-  milestones cover.
+  transition. It throws no exception, starts no thread and does not force a GC, which `threads`
+  covers.
 - `hello` prints `Hello, World!` with `Console.WriteLine`. Console's first write sets up the
   terminal and signal handling, which starts a native thread, and writes through a synchronized
   `StreamWriter` with the UTF-8 encoder and a `SafeFileHandle`, the first finalizable object.
@@ -543,6 +555,12 @@ The apps:
   the kernel (`getauxval`, `uname`) and glibc report, through Console and `File.ReadAllText`. Its
   output depends on the machine, so only its exit status is checked. It reads only files that
   exist and parses with `TryParse`, so that no exception is thrown.
+- `threads` prints one `PASS` or `FAIL` line per case: starting and joining threads, thread statics
+  and locals, a static constructor race, Interlocked and Volatile, monitors, events, semaphores and
+  other synchronization, the thread pool, tasks, timers and async, garbage collections that stop
+  running threads, finalizers, exceptions thrown by code and by the hardware on several threads, and
+  calls from native code through `UnmanagedCallersOnly` methods, on a thread that the runtime did
+  not create and through the thunks of delegates.
 
 `m3/census.sh [--target armv6|armv7] [--jit Release|Checked] [--single-all] [--expect-none] [APP...]`
 takes each app's closure, at MinOpts and with `-O`, from a linux-arm compile with the ARMv7 JIT.
@@ -584,8 +602,8 @@ hashes of the files, must match too.
 Zero or a Compute Module 1, or another ARM1176 board, into `/work/device/pi-demo.tar.gz`, which the
 `m3` job also uploads as the artifacts `pi-demo-amd64` and `pi-demo-arm64`:
 
-- `hello` and `sysinfo`, and in `bin/` `ret42`, `features` and the corpus runner's drivers, at
-  MinOpts and with `-O`, `features` and `hello` also with the Checked runtime: the shipping links
+- `hello` and `sysinfo`, and in `bin/` `ret42`, `features`, `threads` and the corpus runner's
+  drivers, at MinOpts and with `-O`, `features`, `hello` and `threads` also with the Checked runtime: the shipping links
   of `apps-armv6` and `corpus-runner-armv6` with the Release JIT, without debug information.
   `elfcheck.py compare` shows that their allocated bytes are those of the gate links;
   `/work/device/debug` keeps them with debug information, for symbolizing.
@@ -621,7 +639,9 @@ with one sentence if the bundle is damaged, its file system is mounted noexec, t
 `smoke-v6`, the loader is missing (a musl or soft-float image) or glibc is older than 2.34, and uses
 `lib/` if the board's `libgcc_s.so.1` is missing or unusable. It then runs each executable under
 `catch` with a time limit, its input from `/dev/null` and `LC_ALL=C`, and prints a `PASS` or `FAIL`
-line with the time it took and the alignment fixups the kernel made (`/proc/cpu/alignment`). In a
+line with the time it took and the alignment fixups the kernel made (`/proc/cpu/alignment`). In the
+results of the corpus runner it takes the default NaNs of both signs as the same: the sign of a NaN
+that an operation makes is not specified, and a board gives another one than `qemu-arm`. In a
 terminal it ends with the demo, `hello` and `sysinfo` as one would run them, also under `catch`,
 where Console also reads the terminfo entry of `TERM`; with the board's locale, unless it names a
 character set other than UTF-8: Console throws, if only internally, for one that .NET does not
@@ -645,5 +665,6 @@ signals. `m3-report` requires
 What `arm1176` does not show, and only a board does: the VFP11 coprocessor leaves NaN, subnormal
 and underflowing operands to the kernel's VFP support code, so such operations are slow and take a
 different path than QEMU's softfloat; the kernel fixes up unaligned LDM, STM, LDRD and STRD, where
-`qemu-arm` raises SIGBUS; a Pi 1 has one CPU, while under `qemu-arm` the GC counts the host's; and
+`qemu-arm` raises SIGBUS; a signal, such as the one that suspends a thread for
+a GC, can arrive after any instruction, while `qemu-arm` delivers it between translated blocks; and
 its memory, storage and speed.

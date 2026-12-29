@@ -24,6 +24,8 @@ tarball="$WORK/device/pi-demo.tar.gz"
 rm -rf -- "$out"
 mkdir -p "$out"
 qemu_profile armv6
+# The apps run on one CPU, as on a board.
+cpu="$(one_cpu)"
 failed=0
 
 "$KIT/scripts/armv6-cc" -O2 -Wall -Wextra -Werror -fPIC -shared "$KIT/device/highmem.c" -o "$out/highmem.so"
@@ -61,14 +63,14 @@ for condition in plain terminal no-terminfo high; do
   dir="$out/$condition"
   mkdir -p "$dir"
   tar -xzf "$tarball" -C "$dir"
-  runner=qemu-arm
-  [[ "$condition" != high ]] || runner="qemu-arm -E LD_PRELOAD=$out/highmem.so"
+  runner="taskset -c $cpu qemu-arm"
+  [[ "$condition" != high ]] || runner="$runner -E LD_PRELOAD=$out/highmem.so"
   run=(env PI_DEMO_RUNNER="$runner" PI_DEMO_ROOT="$QEMU_LD_PREFIX" sh "$dir/pi-demo/run.sh")
   rc=0
   case "$condition" in
     plain|high) "${run[@]}" < /dev/null > "$dir/run.log" 2>&1 || rc=$?;;
-    terminal) TERM=xterm-256color script -qec "${run[*]}" /dev/null < /dev/null > "$dir/run.log" 2>&1 || rc=$?;;
-    no-terminfo) TERM=pi-demo-no-terminfo script -qec "${run[*]}" /dev/null < /dev/null > "$dir/run.log" 2>&1 || rc=$?;;
+    terminal) TERM=xterm-256color script -qec "$(printf '%q ' "${run[@]}")" /dev/null < /dev/null > "$dir/run.log" 2>&1 || rc=$?;;
+    no-terminfo) TERM=pi-demo-no-terminfo script -qec "$(printf '%q ' "${run[@]}")" /dev/null < /dev/null > "$dir/run.log" 2>&1 || rc=$?;;
   esac
   summary="$(grep -aE '^[0-9]+ of [0-9]+ passed' "$dir/run.log" | tail -n 1 || true)"
   if [[ "$condition" == terminal || "$condition" == no-terminfo ]] && ! grep -aq '^PASS demo in a terminal' "$dir/run.log"; then
@@ -99,7 +101,7 @@ expect_run() {
   local condition="$1" root="$2" status="$3" pattern="$4" dir="$out/$1" rc=0
   mkdir -p "$dir"
   tar -xzf "$tarball" -C "$dir"
-  QEMU_LD_PREFIX="$root" PI_DEMO_RUNNER=qemu-arm PI_DEMO_ROOT="$root" sh "$dir/pi-demo/run.sh" < /dev/null \
+  QEMU_LD_PREFIX="$root" PI_DEMO_RUNNER="taskset -c $cpu qemu-arm" PI_DEMO_ROOT="$root" sh "$dir/pi-demo/run.sh" < /dev/null \
     > "$dir/run.log" 2>&1 || rc=$?
   if [[ "$rc" -eq "$status" ]] && grep -aEq "$pattern" "$dir/run.log"; then
     echo "PASS $condition: $(grep -aE "$pattern" "$dir/run.log" | head -n 1)"

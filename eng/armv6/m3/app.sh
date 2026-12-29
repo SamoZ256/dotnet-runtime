@@ -22,8 +22,8 @@
 #   identical   the allocated bytes of the two links are identical apart from the build ID
 #   executable  elfcheck.py checks gate/NAME and lists the linker thunks; armv6: the ISA gate checks
 #               gate/NAME with isa-allowlist.json
-#   run         NAME runs under qemu-arm, arm1176 or cortex-a7, and must exit with expected-exit and
-#               print expected-stdout
+#   run         NAME runs under qemu-arm, arm1176 (on one CPU, see one_cpu in common.sh) or cortex-a7,
+#               and must exit with expected-exit and print expected-stdout
 #
 # --object links OBJECT, such as the stand-in for ILC output in m1/startup, in place of the app's
 # code, so that the link, the checks and the run of a runtime pack can be shown without ILC; APP then
@@ -220,7 +220,9 @@ if [[ "$run" -eq 0 ]]; then
   exit 0
 fi
 rc=0
-ARM_PROFILE="$target" "$KIT/scripts/qemu-run.sh" "$out/$name" > "$out/run.stdout" 2> "$out/run.stderr" || rc=$?
+runner=()
+[[ "$target" != armv6 ]] || runner=(taskset -c "$(one_cpu)")
+ARM_PROFILE="$target" "${runner[@]}" "$KIT/scripts/qemu-run.sh" "$out/$name" > "$out/run.stdout" 2> "$out/run.stderr" || rc=$?
 [[ ! -f "$app/expected-stdout" ]] || cat "$out/run.stdout"
 if [[ -f "$app/expected-exit" && "$rc" -ne "$(cat "$app/expected-exit")" ]]; then
   head -n 20 "$out/run.stderr"

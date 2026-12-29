@@ -86,6 +86,12 @@ qemu_profile() {
   [[ -d "$QEMU_LD_PREFIX" ]] || die "Missing sysroot: $QEMU_LD_PREFIX"
 }
 
+# A CPU of the host that this process may use, for taskset. QEMU translates the CP15 data memory
+# barrier, the only one ARMv6 has, to nothing, so threads of an ARMv6 program that run on several
+# CPUs of the host can see memory accesses reordered across it, which no ARM1176 board, with its one
+# CPU, does. On one CPU, qemu-arm runs the threads as a board does.
+one_cpu() { taskset -cp "$BASHPID" | sed -E 's/.*: *([0-9]+).*/\1/'; }
+
 # Runs a command that must stop with SIGILL under qemu-arm, with its output in LOG.
 expect_sigill() {
   local log="$1"; shift

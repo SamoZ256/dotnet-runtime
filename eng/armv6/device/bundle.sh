@@ -35,6 +35,9 @@ builds=(
   "hello hello armv6-release-fullopts"
   "hello-checked-runtime hello armv6-release-fullopts-checked-runtime"
   "sysinfo sysinfo armv6-release-fullopts"
+  "threads-minopts threads armv6-release-minopts"
+  "threads threads armv6-release-fullopts"
+  "threads-checked-runtime threads armv6-release-fullopts-checked-runtime"
   "corpus-minopts corpus-minopts armv6-release-manifest"
   "corpus-fullopts corpus-fullopts armv6-release-manifest"
 )
