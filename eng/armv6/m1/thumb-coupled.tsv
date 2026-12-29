@@ -25,7 +25,7 @@ src/coreclr/nativeaot/Runtime/CommonMacros.h	1	TARGET_ARMV6	THUMB_CODE is not de
 src/coreclr/nativeaot/Runtime/CommonMacros.inl	2	TARGET_ARMV6	PCODEToPINSTR and PINSTRToPCODE leave code addresses unchanged
 src/coreclr/nativeaot/Runtime/RuntimeInstance.cpp	1	TARGET_ARMV6	method start addresses have no Thumb bit
 src/coreclr/nativeaot/Runtime/MiscHelpers.cpp	3	TARGET_ARMV6	RhGetCodeTarget decodes the A32 stubs instead of the Thumb-2 ones
-src/coreclr/nativeaot/Runtime/unix/UnixNativeCodeManager.cpp	5	TARGET_ARMV6	the prolog/epilog matchers refuse instead of decoding Thumb-2, so there is no hijack; RhRegisterOSModule fails fast on Thumb code addresses
+src/coreclr/nativeaot/Runtime/unix/UnixNativeCodeManager.cpp	6	TARGET_ARMV6	the prolog/epilog matchers use A32PrologEpilog.h instead of decoding Thumb-2; RhRegisterOSModule fails fast on Thumb code addresses
 src/coreclr/nativeaot/Runtime/ThunksMapping.cpp	2	0xe59fc000|0xe59ff000	interop thunks are generated as A32 ldr
 src/coreclr/nativeaot/Runtime/arm/DispatchResolve.S	1	mov[[:space:]]+r12, r0$	interface dispatch passes the resolved A32 target through unchanged
 src/coreclr/nativeaot/Runtime/StackFrameIterator.cpp	1	TARGET_ARMV6	return addresses are moved back by a 32-bit A32 instruction
