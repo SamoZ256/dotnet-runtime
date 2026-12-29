@@ -285,10 +285,12 @@ writes for that target are checked by `m3.sh ilc-objects` (M3).
   both with the NativeAOT SDK and framework of the base build, compile the same inputs for
   linux-arm to byte-identical objects. References: the framework assemblies of the two builds are
   byte-identical, and so are their NativeAOT SDK assemblies, apart from those the script lists
-  with the reason: System.Private.TypeLoader compiles ILC's `TargetDetails.cs`, whose ARMv6
-  additions it does not use, and System.Private.Reflection.Execution and
+  with the reason: System.Private.CoreLib takes the Thumb bit of the interop thunks from the address
+  of a method (`ThunkPool.cs`), because the ARMv6 apps use the same assembly, System.Private.TypeLoader
+  compiles ILC's `TargetDetails.cs`, whose ARMv6 additions it does not use, and System.Private.Reflection.Execution and
   System.Private.StackTraceMetadata, whose PDBs record its MVID, may differ in their identity only
-  (MVID, timestamps, PDB ID and checksum; `zero-diff.py identity`). Any other difference fails.
+  (MVID, timestamps, PDB ID and checksum; `zero-diff.py identity`). A difference in any other
+  assembly fails, but how CoreLib and TypeLoader differ is not checked.
   The inputs, built once against the base build and each compiled with and without `-O`, are the
   kit sample as the SDK compiles it, the same app with every method of CoreLib rooted, the corpus
   libraries with every method rooted, and further assemblies given on the command line. The step

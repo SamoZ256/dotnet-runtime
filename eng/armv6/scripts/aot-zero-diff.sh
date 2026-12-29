@@ -51,6 +51,8 @@ done
 
 # The NativeAOT SDK assemblies of HEAD that may differ from those of BASE, with the reason.
 declare -A SDK_DIFFERENCES=(
+  [System.Private.CoreLib.dll]="ThunkPool.cs takes the Thumb bit of the thunks from the address of a method, \
+because the ARMv6 apps use the same assembly; on linux-arm the bit is 1, as before"
   [System.Private.TypeLoader.dll]="it compiles ILC's TargetDetails.cs, whose ARMv6 additions \
 (TargetAbi.NativeAotArmV6, IsArmV6, the ARMv6 CodeDelta and MinimumCodeAlignment) it does not use: \
 its TargetDetails have TargetAbi.Unknown, and it reads neither property"
