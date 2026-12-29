@@ -18,7 +18,9 @@
 
 FCIMPL1_D(uint64_t, RhpDbl2ULng, double val)
 {
-#if defined(TARGET_X86) || defined(TARGET_AMD64)
+    // On ARMv6 the plain conversion uses vcvt.u32, for which the kernel's VFP support code on an ARM1176
+    // gives 0xFFFFFFFF from a NaN where the architecture gives 0.
+#if defined(TARGET_X86) || defined(TARGET_AMD64) || defined(TARGET_ARMV6)
     const double uint64_max_plus_1 = 4294967296.0 * 4294967296.0;
     return (val > 0) ? ((val >= uint64_max_plus_1) ? UINT64_MAX : (uint64_t)val) : 0;
 #else
