@@ -186,6 +186,22 @@ EXTERN_C HRESULT QCALLTYPE ThunkBlocks_AllocateThunksMapping(void** ppThunksSect
             // nops for alignment
             *pCurrentThunkAddress++ = 0x90;
 
+#elif defined(TARGET_ARMV6)
+
+            // ldr r12,[pc + <delta to context>]
+            // ldr pc,[pc + <delta to target>]
+
+            // In A32 code, the PC reads as the address of the instruction + 8.
+            int delta = (int)(pCurrentDataAddress - (pCurrentThunkAddress + 8));
+            ASSERT((0 <= delta) && (delta <= 0xfff));
+            *((uint32_t*)pCurrentThunkAddress) = 0xe59fc000 | delta;
+            pCurrentThunkAddress += 4;
+
+            delta = (int)(pCurrentDataAddress + POINTER_SIZE - (pCurrentThunkAddress + 8));
+            ASSERT((0 <= delta) && (delta <= 0xfff));
+            *((uint32_t*)pCurrentThunkAddress) = 0xe59ff000 | delta;
+            pCurrentThunkAddress += 4;
+
 #elif TARGET_ARM
 
             // ldr r12,[pc + <delta to context>]

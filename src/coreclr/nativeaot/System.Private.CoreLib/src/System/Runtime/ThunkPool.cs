@@ -55,12 +55,18 @@ namespace System.Runtime
 
         private AllocatedBlock _allocatedBlocks;
 
+#if TARGET_ARM
+        // The Thumb bit of code addresses: 1 for Thumb-2 code, and 0 for the A32 code that ILC generates from this
+        // same assembly for ARMv6. The address of any managed method has it.
+        private static unsafe nint ThumbBit => (nint)(delegate*<IntPtr, IntPtr>)&ClearThumbBit & 1;
+#endif
+
         // Helper functions to set/clear the lowest bit for ARM instruction pointers
         private static IntPtr ClearThumbBit(IntPtr value)
         {
 #if TARGET_ARM
-            Debug.Assert(((nint)value & 1) == 1);
-            value = (IntPtr)((nint)value - 1);
+            Debug.Assert(((nint)value & 1) == ThumbBit);
+            value = (IntPtr)((nint)value & ~1);
 #endif
             return value;
         }
@@ -68,7 +74,7 @@ namespace System.Runtime
         {
 #if TARGET_ARM
             Debug.Assert(((nint)value & 1) == 0);
-            value = (IntPtr)((nint)value + 1);
+            value = (IntPtr)((nint)value | ThumbBit);
 #endif
             return value;
         }
