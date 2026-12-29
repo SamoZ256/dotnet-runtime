@@ -1,0 +1,3 @@
+PASS double boundaries: 2340 checks, 0 failed
+PASS float boundaries: 2484 checks, 0 failed
+PASS random bits: 842484 checks, 0 failed

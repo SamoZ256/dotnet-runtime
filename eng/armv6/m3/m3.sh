@@ -61,7 +61,7 @@ step_ilc_objects() {
   python3 -I "$KIT/scripts/armv6-isa-check.py" --quiet --relocations armv6 --require-vfp-args "${objects[@]}"
 }
 
-M3_APP_NAMES=(ret42 features hello sysinfo threads)
+M3_APP_NAMES=(ret42 features hello sysinfo threads nanbits)
 
 # Runs app.sh for each app with each JIT configuration, at MinOpts and with -O, for TARGET with each
 # RUNTIME configuration.
@@ -87,7 +87,12 @@ build_apps() {
 # The apps for linux-arm, the control of every stage after ILC, and for ARMv6, also with the Checked
 # runtime.
 step_apps_armv7() { build_apps armv7 Release; }
-step_apps_armv6() { build_apps armv6 Release Checked; }
+step_apps_armv6() {
+  local failed=0
+  build_apps armv6 Release Checked || failed=1
+  python3 -I "$KIT/m3/nantest.py" "$M3_APPS"/nanbits/armv6-*/gate/nanbits || failed=1
+  return "$failed"
+}
 
 # How the runtime stops threads for a GC, with the builds of apps-armv6 and corpus-runner-armv6.
 step_suspension() { "$KIT/m3/unwind/run.sh" threads; }

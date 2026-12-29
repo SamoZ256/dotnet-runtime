@@ -111,9 +111,10 @@ case "$(echo "$charset" | tr 'A-Z' 'a-z')" in
 esac
 
 # The order of risk: the CPU features without any library, the runtime alone, the code generation
-# features, then System.Console, file I/O, threads and the corpus of methods.
+# features, then System.Console, file I/O, threads, tests for NaN and the corpus of methods.
 tests="smoke-v6 ret42-minopts ret42 features-minopts features features-checked-runtime hello hello-checked-runtime
-  sysinfo threads-minopts threads threads-checked-runtime corpus-minopts corpus-fullopts"
+  sysinfo threads-minopts threads threads-checked-runtime nanbits-minopts nanbits
+  corpus-minopts corpus-fullopts"
 
 rc=0
 $runner ./bin/smoke-v6 > results/smoke-v6.stdout 2> results/smoke-v6.stderr || rc=$?

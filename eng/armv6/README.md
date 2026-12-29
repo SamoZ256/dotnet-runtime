@@ -561,6 +561,11 @@ The apps:
   running threads, finalizers, exceptions thrown by code and by the hardware on several threads, and
   calls from native code through `UnmanagedCallersOnly` methods, on a thread that the runtime did
   not create and through the thunks of delegates.
+- `nanbits` tests values for NaN with `double.IsNaN`, `x != x` and other compares of a value with
+  itself, and compares each result with a test of the value's bits. The ARMv6 JIT compiles tests for
+  NaN to integer instructions (`CodeGen::genCodeForNaNTest`), since the VFP11 leaves a compare of a
+  NaN to the kernel. Code that uses the VFP gives the same results, so `apps-armv6` also checks the
+  instructions of the tests (`m3/nantest.py`).
 
 `m3/census.sh [--target armv6|armv7] [--jit Release|Checked] [--single-all] [--expect-none] [APP...]`
 takes each app's closure, at MinOpts and with `-O`, from a linux-arm compile with the ARMv7 JIT.
@@ -602,7 +607,7 @@ hashes of the files, must match too.
 Zero or a Compute Module 1, or another ARM1176 board, into `/work/device/pi-demo.tar.gz`, which the
 `m3` job also uploads as the artifacts `pi-demo-amd64` and `pi-demo-arm64`:
 
-- `hello` and `sysinfo`, and in `bin/` `ret42`, `features`, `threads` and the corpus runner's
+- `hello` and `sysinfo`, and in `bin/` `ret42`, `features`, `threads`, `nanbits` and the corpus runner's
   drivers, at MinOpts and with `-O`, `features`, `hello` and `threads` also with the Checked runtime: the shipping links
   of `apps-armv6` and `corpus-runner-armv6` with the Release JIT, without debug information.
   `elfcheck.py compare` shows that their allocated bytes are those of the gate links;

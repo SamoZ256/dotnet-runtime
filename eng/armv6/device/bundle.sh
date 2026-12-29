@@ -38,6 +38,8 @@ builds=(
   "threads-minopts threads armv6-release-minopts"
   "threads threads armv6-release-fullopts"
   "threads-checked-runtime threads armv6-release-fullopts-checked-runtime"
+  "nanbits-minopts nanbits armv6-release-minopts"
+  "nanbits nanbits armv6-release-fullopts"
   "corpus-minopts corpus-minopts armv6-release-manifest"
   "corpus-fullopts corpus-fullopts armv6-release-manifest"
 )
