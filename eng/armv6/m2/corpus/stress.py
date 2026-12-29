@@ -268,7 +268,8 @@ def floats(c):
     conversions = [("float", "int"), ("double", "int"), ("float", "uint"), ("double", "uint"), ("int", "float"),
                    ("int", "double"), ("uint", "float"), ("uint", "double"), ("float", "double"),
                    ("double", "float"), ("short", "double"), ("byte", "float"), ("double", "short"),
-                   ("float", "byte"), ("double", "sbyte")]
+                   ("float", "byte"), ("double", "sbyte"), ("ulong", "float"), ("ulong", "double"),
+                   ("long", "float"), ("long", "double")]
     for to, frm in conversions:
         c.method("Float", f"Conv_{frm}_{to}", to, [(frm, "a")], f"({to})a")
 
