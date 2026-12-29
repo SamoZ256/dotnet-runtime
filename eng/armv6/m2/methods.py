@@ -27,6 +27,10 @@ everything must compile. 'skip:' rows are not compiled. Each compiled method mus
   - match the JIT's disassembly: same offsets, code bytes and mnemonics after normalization;
   - have every GC and CFI offset on an instruction boundary within the method (armv6: a
     multiple of 4), and CFA adjustments that match the decoded push, vpush and sub sp;
+  - armv6 only: test each float-to-unsigned conversion (vcvt.u32) for NaN first, since Linux's
+    VFP support code on an ARM1176 converts a NaN to 0xFFFFFFFF where .NET requires 0:
+    vcmp Sn, Sn; vmrs APSR_nzcv, fpscr; mov Rd, #0; bvs past the conversion; vcvt.u32 Sm, Sn;
+    vmov Rd, Sm;
   - with --release-jit, have the same bytes and compile status in the Release JIT.
 
 Writes DIR/results.jsonl (one line per method and optimization level), DIR/summary.json and
@@ -436,6 +440,31 @@ def stack_decrement(text):
     return None
 
 
+# The NaN test before a conversion to an unsigned integer, as codegenarm.cpp genFloatToIntCast emits
+# it for ARMv6.
+NAN_GUARD = [re.compile(r"vcmp\.f(32|64) ([sd]\d+), \2"), re.compile(r"vmrs APSR_nzcv, fpscr"),
+             re.compile(r"mov (r\d+|lr), #0"), re.compile(r"bvs #4")]
+UNSIGNED_CONVERSION = re.compile(r"vcvt\.u32\.f(32|64) (s\d+), ([sd]\d+)")
+
+
+def check_unsigned_conversions(decoded):
+    """Problems with the NaN tests before the conversions to unsigned integers of armv6 code."""
+    problems = []
+    code = [i for i in decoded if not i.get("data")]
+    for n, i in enumerate(code):
+        m = UNSIGNED_CONVERSION.fullmatch(i["text"])
+        if not m:
+            continue
+        before = [c["text"] for c in code[max(n - 4, 0):n]]
+        after = code[n + 1]["text"] if n + 1 < len(code) else ""
+        found = [p.fullmatch(t) for p, t in zip(NAN_GUARD, before)]
+        if len(found) != 4 or not all(found) or found[0].group(1) != m.group(1) or found[0].group(2) != m.group(3) or \
+                after != f"vmov {found[2].group(1)}, {m.group(2)}":
+            problems.append(f"0x{i['offset']:x} {i['text']}: not preceded by the NaN test "
+                            f"(vcmp, vmrs, mov #0, bvs) and followed by the vmov to its register")
+    return problems
+
+
 def check_cfi(text, decoded):
     problems = []
     by_end = {i["offset"] + len(i["bytes"]): i for i in decoded}
@@ -660,6 +689,8 @@ def check_method(ctx, row, opt):
         if offset not in boundaries or offset % MODES[mode]["align"]:
             errors.append(f"{what} offset 0x{offset:x} is not an instruction boundary")
     errors += check_cfi(text, decoded)
+    if mode == "armv6":
+        errors += [f"nan test: {p}" for p in check_unsigned_conversions(decoded)]
 
     if ctx.args.release_jit:
         rrc, rlog, rtext, _ = ilc(ctx, row, opt, ctx.args.release_jit, workdir, checked=False)

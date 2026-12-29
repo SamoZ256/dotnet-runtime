@@ -362,7 +362,10 @@ R_ARM_JUMP24 at another branch), a complete decode by llvm-mc that reassembles t
 same bytes, with the literal words as data, the ISA gate with `--relocations armv6` (armv6), the
 JIT's disassembly against the decoder's after normalizing the mnemonics, GC and CFI offsets on
 instruction boundaries, CFA adjustments that match the prolog, and the same bytes from the
-Release JIT. `m2/exec/run.sh --mode armv6|armv7` maps the code that the ILC object holds for every
+Release JIT. In ARMv6 code, each conversion to an unsigned integer (`vcvt.u32`) must come after a
+test for NaN that skips it and gives 0 (`vcmp`, `vmrs`, `mov #0`, `bvs`): an ARM1176 leaves an
+operation on a NaN to the kernel's VFP support code, and Linux converts a NaN to an unsigned
+integer as 0xFFFFFFFF, which `qemu-arm` does not reproduce. `m2/exec/run.sh --mode armv6|armv7` maps the code that the ILC object holds for every
 method that compiles as `ok` without relocations into the C harness in `m2/exec` (a method with
 relocations needs a link: it is only reported here, and the M3 corpus runner runs it), calls it
 through `shim.S` with the AAPCS-VFP convention on the oracle's vectors, and requires the oracle's
