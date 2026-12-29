@@ -1600,8 +1600,28 @@ void CodeGen::genFloatToIntCast(GenTree* treeNode)
     regNumber tmpReg = internalRegisters.GetSingle(treeNode);
 
     assert(insVcvt != INS_invalid);
+#ifdef TARGET_ARMV6
+    // The VFP of an ARM1176 leaves an operation on a NaN to the kernel's VFP support code, and Linux
+    // converts a NaN to an unsigned integer as 0xFFFFFFFF, where the architecture and .NET give 0. So a
+    // NaN skips the conversion and gives 0.
+    BasicBlock* doneLabel = nullptr;
+    if (varTypeIsUnsigned(dstType))
+    {
+        GetEmitter()->emitIns_R_R(INS_vcmp, emitTypeSize(srcType), op1->GetRegNum(), op1->GetRegNum());
+        GetEmitter()->emitIns_R(INS_vmrs, EA_4BYTE, REG_R15);
+        instGen_Set_Reg_To_Zero(EA_4BYTE, targetReg, INS_FLAGS_NOT_SET);
+        doneLabel = genCreateTempLabel();
+        inst_JMP(EJ_vs, doneLabel);
+    }
+#endif // TARGET_ARMV6
     GetEmitter()->emitIns_R_R(insVcvt, dstSize, tmpReg, op1->GetRegNum());
     GetEmitter()->emitIns_Mov(INS_vmov_f2i, dstSize, treeNode->GetRegNum(), tmpReg, /* canSkip */ false);
+#ifdef TARGET_ARMV6
+    if (doneLabel != nullptr)
+    {
+        genDefineTempLabel(doneLabel);
+    }
+#endif // TARGET_ARMV6
 
     genProduceReg(treeNode);
 }
