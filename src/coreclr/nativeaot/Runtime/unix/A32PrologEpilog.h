@@ -41,7 +41,7 @@ inline bool IsA32BranchCallOrBreakpoint(uint32_t instr)
 {
     return ((instr & 0x0E000000) == 0x0A000000 && instr != 0xEA000000) || // b, bl or blx <label>
            (instr & 0x0FFFFFD0) == 0x012FFF10 ||                          // bx <register> or blx <register>
-           (instr & 0xFFF000F0) == 0xE1200070;                            // bkpt #<const>
+           instr == 0xE7F001F0;                                           // udf #16, the breakpoint of the JIT and ILC
 }
 
 // True if the frame of the method that starts at pMethodStart is not established before the instruction at
