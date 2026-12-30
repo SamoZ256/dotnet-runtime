@@ -468,10 +468,11 @@ steps put them.
   generates (`Runtime/unix/A32PrologEpilog.h`) and lets the thread run on from there. `check.py`
   follows the SP through every method of the ARMv6 builds of `threads` and the corpus runner and
   requires each instruction at which the table does not hold to be recognized; it must fail for
-  recognizers that lack a line or do not know the end of a stack probe. Then the builds of `threads` must pass with
-  `qemu-arm -one-insn-per-tb`: `qemu-arm` delivers signals between translated blocks, so otherwise
-  they arrive mostly at calls and returns, where the runtime can stop a thread without the
-  recognizer.
+  recognizers that lack a line or do not know the end of a stack probe. To cover that end, each APP
+  must have a method of its own with a frame of a page or more; of the apps here, only `threads` has
+  one. Then the builds of `threads` must pass with `qemu-arm -one-insn-per-tb`: `qemu-arm` delivers
+  signals between translated blocks, so otherwise they arrive mostly at calls and returns, where the
+  runtime can stop a thread without the recognizer.
 - `aot-zero-diff` runs `scripts/aot-zero-diff.sh --control` (see M2) with the IL of the linux-arm
   builds of the apps and of the corpus runner's drivers as further inputs, so it comes after
   `apps-armv7` and `corpus-runner-armv7`.
